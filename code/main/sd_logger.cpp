@@ -15,13 +15,14 @@ void beginSD() {
   pinMode(LED_PIN, OUTPUT); 
   digitalWrite(LED_PIN, LOW); 
 
-  SPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS); 
-  sdReady = SD.begin(SD_CS, SPI, 1000000); 
-
-  if (!sdReady) { 
+  while(!sdReady){
+      
+    SPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS); 
+    sdReady = SD.begin(SD_CS, SPI, 1000000); 
     debugPrint("ERROR: Card Mount Failed"); 
     digitalWrite(LED_PIN, HIGH); 
-    return;
+  
+    delay(250);
   }
 
   debugPrint("SD card mounted successfully"); 

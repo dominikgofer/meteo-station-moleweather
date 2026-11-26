@@ -23,8 +23,6 @@ static void initControlPins() {
   digitalWrite(BTN_LIGHT_PIN, HIGH);
 
   // Przycisk na pinach 2 i 3: pin 3 jako LOW, pin 2 jako INPUT_PULLUP
-  pinMode(BTN_GND_PIN, OUTPUT);
-  digitalWrite(BTN_GND_PIN, LOW);
   pinMode(BTN_INPUT_PIN, INPUT_PULLUP);
 }
 
@@ -90,7 +88,7 @@ void setup() {
 #endif
 
   initControlPins();
-  delay(20); // krótka chwila na ustabilizowanie zasilania po załączeniu MOSFET-a
+  delay(500); // krótka chwila na ustabilizowanie zasilania po załączeniu MOSFET-a
 
   snprintf(bootId, sizeof(bootId), "%08lx", static_cast<unsigned long>(esp_random())); 
   debugPrint("Weather station starting"); 

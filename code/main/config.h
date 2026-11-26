@@ -38,7 +38,6 @@ inline constexpr int LED_PIN = LED_BUILTIN;
 // Sterowanie MOSFET, podświetleniem i przyciskiem Wi-Fi
 inline constexpr int MOSFET_PIN = 7;        // 0 (LOW) = włączone
 inline constexpr int BTN_LIGHT_PIN = 6;     // 1 (HIGH) = podświetlenie przycisku
-inline constexpr int BTN_INPUT_PIN = 2;     // Wejście przycisku (INPUT_PULLUP)
 inline constexpr int BTN_GND_PIN = 3;       // Pin odniesienia (LOW) dla przycisku
 
 inline constexpr float SEALEVELPRESSURE_HPA = 1013.25f; 
