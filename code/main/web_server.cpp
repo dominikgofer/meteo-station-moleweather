@@ -2,9 +2,12 @@
 #include "config.h"
 #include "logger.h"
 #include "web_ui.h"
+#include "sensors.h"
 
+#include <SD.h>
 #include <WiFi.h>
 #include <WebServer.h>
+#include <Preferences.h>
 #include <stdlib.h>
 
 static WebServer server(80);
@@ -15,10 +18,20 @@ static const size_t *historyCount = nullptr;
 static const size_t *historyHead = nullptr;
 static const uint32_t *sequenceNumber = nullptr;
 
+static uint32_t *sleepIntervalSecPtr = nullptr;
+static uint32_t *wifiIntervalMsPtr = nullptr;
+
+static void (*clearDataCallback)() = nullptr;
+static void (*powerOffCallback)() = nullptr;
+
 // Deklaracje wyprzedzające (forward declarations)
 static void appendReadingJSON(String &out, const Reading &r);
 static void handleData();
 static void handleLogs();
+static void handleSettings();
+static void handleCsvDownload();
+static void handleClearData();
+static void handlePowerOff();
 
 bool isAccessPointReady() {
   return apReady;
@@ -34,46 +47,60 @@ void initWebServerData(const Reading *historyBuf,
   sequenceNumber = seqPtr;
 }
 
+void initWebServerSettings(uint32_t *sleepSecPtr, uint32_t *wifiMsPtr) {
+  sleepIntervalSecPtr = sleepSecPtr;
+  wifiIntervalMsPtr = wifiMsPtr;
+}
+
+void initWebServerActions(void (*clearFn)(), void (*powerOffFn)()) {
+  clearDataCallback = clearFn;
+  powerOffCallback = powerOffFn;
+}
+
 bool startAccessPoint() {
   if (apReady) {
     return true;
   }
 
-  WiFi.mode(WIFI_AP); 
+  WiFi.mode(WIFI_AP);
 
-  const IPAddress ip(192, 168, 4, 1); 
-  const IPAddress mask(255, 255, 255, 0); 
+  const IPAddress ip(192, 168, 4, 1);
+  const IPAddress mask(255, 255, 255, 0);
 
-  apReady = WiFi.softAPConfig(ip, ip, mask); 
-  if (apReady) { 
-    apReady = WiFi.softAP(AP_SSID, AP_PASSWORD, 6, false, 4); 
+  apReady = WiFi.softAPConfig(ip, ip, mask);
+  if (apReady) {
+    apReady = WiFi.softAP(AP_SSID, AP_PASSWORD, 6, false, 4);
   }
 
-  if (!apReady) { 
-    debugPrint("Wi-Fi AP initialization failed"); 
+  if (!apReady) {
+    debugPrint("Wi-Fi AP initialization failed");
     return false;
   }
 
-  server.on("/", HTTP_GET, []() { 
-    server.sendHeader("Cache-Control", "no-store"); 
-    server.send_P(200, "text/html; charset=utf-8", INDEX_HTML); 
+  server.on("/", HTTP_GET, []() {
+    server.sendHeader("Cache-Control", "no-store");
+    server.send_P(200, "text/html; charset=utf-8", INDEX_HTML);
   });
 
-  server.on("/api/data", HTTP_GET, handleData); 
-  server.on("/api/logs", HTTP_GET, handleLogs); 
-  server.on("/favicon.ico", HTTP_GET, []() { server.send(204, "text/plain", ""); }); 
-  server.onNotFound([]() { server.send(404, "text/plain", "Page not found"); }); 
+  server.on("/api/data", HTTP_GET, handleData);
+  server.on("/api/logs", HTTP_GET, handleLogs);
+  server.on("/api/settings", HTTP_POST, handleSettings);
+  server.on("/api/csv", HTTP_GET, handleCsvDownload);
+  server.on("/api/clear", HTTP_POST, handleClearData);
+  server.on("/api/poweroff", HTTP_POST, handlePowerOff);
+  server.on("/favicon.ico", HTTP_GET, []() { server.send(204, "text/plain", ""); });
+  server.onNotFound([]() { server.send(404, "text/plain", "Page not found"); });
 
-  server.begin(); 
+  server.begin();
 
-  debugPrint("Wi-Fi network: " + String(AP_SSID)); 
-  debugPrint("Open http://" + WiFi.softAPIP().toString()); 
+  debugPrint("Wi-Fi network: " + String(AP_SSID));
+  debugPrint("Open http://" + WiFi.softAPIP().toString());
   return true;
 }
 
 void loopWebServer() {
-  if (apReady) { 
-    server.handleClient(); 
+  if (apReady) {
+    server.handleClient();
   }
 }
 
@@ -88,6 +115,7 @@ void stopAccessPoint() {
   apReady = false;
   debugPrint("Wi-Fi AP stopped");
 }
+
 static void appendReadingJSON(String &out, const Reading &r) {
   out += "{\"id\":";
   out += String(r.id);
@@ -141,6 +169,9 @@ static void handleData() {
     return;
   }
 
+  const uint32_t currentSleepSec = (sleepIntervalSecPtr != nullptr) ? *sleepIntervalSecPtr : SLEEP_INTERVAL_SEC;
+  const uint32_t currentWifiMs = (wifiIntervalMsPtr != nullptr) ? *wifiIntervalMsPtr : WIFI_SAMPLE_INTERVAL_MS;
+
   out += "{\"boot\":\"";
   out += bootId;
   out += "\",\"mock\":";
@@ -148,7 +179,11 @@ static void handleData() {
   out += ",\"debug\":";
   out += (DEBUG_ENABLED ? "true" : "false");
   out += ",\"sampleMs\":";
-  out += String(SAMPLE_INTERVAL_MS);
+  out += String(currentWifiMs);
+  out += ",\"sleepSec\":";
+  out += String(currentSleepSec);
+  out += ",\"wifiSec\":";
+  out += String(currentWifiMs / 1000UL);
   out += ",\"capacity\":";
   out += String(static_cast<unsigned int>(HISTORY_SIZE));
   out += ",\"uptimeMs\":";
@@ -157,6 +192,10 @@ static void handleData() {
   out += String(ESP.getFreeHeap());
   out += ",\"clients\":";
   out += String(WiFi.softAPgetStationNum());
+  out += ",\"batV\":";
+  out += jsonNumber(readBatteryVoltage(), 2);
+  out += ",\"batPct\":";
+  out += String(readBatteryPercent());
   out += ",\"rows\":[";
 
   bool first = true;
@@ -183,12 +222,71 @@ static void handleLogs() {
   }
 
   String out = getDebugLogsText();
-  const size_t count = (historyCount != nullptr) ? *historyCount : 0;
-  if (out.length() == 0 && count > 0) {
-    server.send(503, "text/plain", "Not enough memory");
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "text/plain; charset=utf-8", out.length() ? out : "Brak logow.\n");
+}
+
+static void handleSettings() {
+  if (!server.hasArg("sleepSec")) {
+    server.send(400, "text/plain", "Brak parametru sleepSec");
     return;
   }
 
+  uint32_t newSleepSec = static_cast<uint32_t>(strtoul(server.arg("sleepSec").c_str(), nullptr, 10));
+  if (newSleepSec > 0 && newSleepSec < 10) newSleepSec = 10;
+  if (newSleepSec > 86400) newSleepSec = 86400;
+
+  if (sleepIntervalSecPtr != nullptr) *sleepIntervalSecPtr = newSleepSec;
+
+  Preferences prefs;
+  prefs.begin("meteo", false);
+  prefs.putUInt("sleepSec", newSleepSec);
+  prefs.end();
+
+  debugPrint("Sleep interval updated: " + String(newSleepSec) + " s");
+
+  String out = "{\"ok\":true,\"sleepSec\":" + String(newSleepSec) + "}";
   server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "text/plain; charset=utf-8", out);
+  server.send(200, "application/json; charset=utf-8", out);
+}
+
+static void handleCsvDownload() {
+  if (!SD.exists(CSV_FILE_NAME)) {
+    server.send(404, "text/plain", "Brak pliku dane.csv na karcie SD");
+    return;
+  }
+  File file = SD.open(CSV_FILE_NAME, FILE_READ);
+  if (!file) {
+    server.send(500, "text/plain", "Nie mozna otworzyc pliku dane.csv");
+    return;
+  }
+  server.sendHeader("Content-Disposition", "attachment; filename=\"dane.csv\"");
+  server.sendHeader("Cache-Control", "no-store");
+  server.streamFile(file, "text/csv");
+  file.close();
+}
+
+static void handleClearData() {
+  if (clearDataCallback != nullptr) {
+    clearDataCallback();
+  }
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", "{\"ok\":true}");
+}
+
+static void handlePowerOff() {
+  if (sleepIntervalSecPtr != nullptr) *sleepIntervalSecPtr = 0;
+
+  Preferences prefs;
+  prefs.begin("meteo", false);
+  prefs.putUInt("sleepSec", 0);
+  prefs.end();
+
+  debugPrint("Power off requested from Web UI (infinite sleep)");
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", "{\"ok\":true}");
+
+  if (powerOffCallback != nullptr) {
+    powerOffCallback();
+  }
 }

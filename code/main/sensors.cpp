@@ -8,6 +8,7 @@
 #include "RTClib.h"
 #include <PMS.h>
 #include <TinyGPSPlus.h>
+#include <driver/gpio.h>
 
 static Adafruit_BME280 bme;
 static RTC_DS3231 rtc;
@@ -17,11 +18,23 @@ static TinyGPSPlus gps;
 
 static bool bmeReady = false;
 static bool rtcReady = false;
-static unsigned long lastPmsMessage = 0;
+static bool pmsReady = false;
+static bool pmsHasData = false;
+static bool sensors3V3Active = false;
+static bool sensors5VActive = false;
 
-void beginSensors() {
+// Przestawia pin w stan wysokiej impedancji bez pull-up/pull-down (brak prądu pasożytniczego)
+static void setPinSafeHiZ(int pin) {
+  if (pin < 0) return;
+  pinMode(pin, INPUT);
+  gpio_pullup_dis(static_cast<gpio_num_t>(pin));
+  gpio_pulldown_dis(static_cast<gpio_num_t>(pin));
+}
+
+void beginSensors3V3() {
+  if (sensors3V3Active) return;
+
   analogReadResolution(12);
-  analogSetPinAttenuation(O3_PIN, ADC_11db);
   analogSetPinAttenuation(NO2_PIN, ADC_11db);
 
   Wire.begin(I2C_SDA, I2C_SCL);
@@ -31,8 +44,8 @@ void beginSensors() {
 
   rtcReady = rtc.begin(&Wire);
   if (rtcReady) {
-    if (rtc.lostPower()) {
-      debugPrint("RTC lost power, setting compile time");
+    if (FORCE_RTC_SYNC || rtc.lostPower()) {
+      debugPrint("Setting RTC to compile time");
       rtc.adjust(DateTime(F(__DATE__), F(__TIME__)));
     }
     debugPrint("RTC DS3231 ready");
@@ -40,20 +53,69 @@ void beginSensors() {
     debugPrint("RTC DS3231 unavailable");
   }
 
-  Serial1.begin(9600, SERIAL_8N1, PMS_RX_PIN, PMS_TX_PIN);
-  debugPrint("PMS7003 initialized on Serial1");
-
   Serial0.begin(9600, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
   debugPrint("GPS initialized on Serial0");
+
+  sensors3V3Active = true;
 }
 
-void pollSensors() {
-  if (pms.read(pmsData)) {
-    lastPmsMessage = millis();
+void endSensors3V3() {
+  if (sensors3V3Active) {
+    Wire.end();
+    Serial0.end();
+    sensors3V3Active = false;
   }
 
-  while (Serial0.available() > 0) {
-    gps.encode(Serial0.read());
+  bmeReady = false;
+  rtcReady = false;
+
+  setPinSafeHiZ(I2C_SDA);
+  setPinSafeHiZ(I2C_SCL);
+  setPinSafeHiZ(GPS_RX_PIN);
+  setPinSafeHiZ(GPS_TX_PIN);
+  setPinSafeHiZ(NO2_PIN);
+}
+
+void beginSensors5V() {
+  if (sensors5VActive) return;
+
+  analogReadResolution(12);
+  analogSetPinAttenuation(O3_PIN, ADC_11db);
+
+  pmsHasData = false;
+  Serial1.begin(9600, SERIAL_8N1, PMS_RX_PIN, PMS_TX_PIN);
+  pmsReady = true;
+  sensors5VActive = true;
+  debugPrint("PMS7003 initialized on Serial1");
+}
+
+void endSensors5V() {
+  if (sensors5VActive || pmsReady) {
+    Serial1.end();
+    pmsReady = false;
+    sensors5VActive = false;
+  }
+
+  pmsHasData = false;
+
+  setPinSafeHiZ(PMS_RX_PIN);
+  setPinSafeHiZ(PMS_TX_PIN);
+  setPinSafeHiZ(O3_PIN);
+}
+
+void pollSensors(bool poll5V) {
+  if (poll5V && pmsReady) {
+    while (Serial1.available() > 0) {
+      if (pms.read(pmsData)) {
+        pmsHasData = true;
+      }
+    }
+  }
+
+  if (sensors3V3Active) {
+    while (Serial0.available() > 0) {
+      gps.encode(Serial0.read());
+    }
   }
 }
 
@@ -70,23 +132,30 @@ void readProbe(Reading &r) {
 }
 
 void readParticles(Reading &r) {
+  if (!pmsReady || !pmsHasData) return;
+
   r.v[PM1] = static_cast<float>(pmsData.PM_AE_UG_1_0);
   r.v[PM25] = static_cast<float>(pmsData.PM_AE_UG_2_5);
   r.v[PM10] = static_cast<float>(pmsData.PM_AE_UG_10_0);
 }
 
 void readOzone(Reading &r) {
+  if (!sensors5VActive) return;
+
   const int samples = 20;
   long sum = 0;
   for (int i = 0; i < samples; i++) {
     sum += analogRead(O3_PIN);
   }
   const float adc = sum / static_cast<float>(samples);
+  // Uwaga: przy dzielniku 47k/47k napięcie na pinie ADC to połowa napięcia czujnika MQ131
   const float voltage = adc * 3.3f / 4095.0f;
   r.v[O3] = voltage * 100.0f;
 }
 
 void readNO2(Reading &r) {
+  if (!sensors3V3Active) return;
+
   const int samples = 20;
   long sum = 0;
   for (int i = 0; i < samples; i++) {
@@ -97,19 +166,19 @@ void readNO2(Reading &r) {
   r.v[NO2] = voltage * 0.5f;
 }
 
-void readGPS(Reading &r) { 
-  if (gps.location.isValid() && gps.location.age() < 10000) { 
-    r.lat = gps.location.lat(); 
-    r.lon = gps.location.lng(); 
-    r.fix = true; 
-  } else { 
-    r.lat = NAN; 
-    r.lon = NAN; 
-    r.fix = false; 
+void readGPS(Reading &r) {
+  if (gps.location.isValid() && gps.location.age() < 10000) {
+    r.lat = gps.location.lat();
+    r.lon = gps.location.lng();
+    r.fix = true;
+  } else {
+    r.lat = NAN;
+    r.lon = NAN;
+    r.fix = false;
   }
 
-  r.alt = gps.altitude.isValid() ? gps.altitude.meters() : NAN; 
-  r.sats = gps.satellites.isValid() ? gps.satellites.value() : 0; 
+  r.alt = gps.altitude.isValid() ? gps.altitude.meters() : NAN;
+  r.sats = gps.satellites.isValid() ? gps.satellites.value() : 0;
 }
 
 uint32_t readClockUTC(uint64_t ms) {
@@ -131,4 +200,24 @@ bool getFormattedTimestamp(char *buffer, size_t len, uint64_t fallbackMs) {
 
 float readBMEAltitude() {
   return bmeReady ? bme.readAltitude(SEALEVELPRESSURE_HPA) : 0.0f;
+}
+
+float readBatteryVoltage() {
+  analogReadResolution(12);
+  analogSetPinAttenuation(BATTERY_PIN, ADC_11db);
+  uint32_t sumMv = 0;
+  for (int i = 0; i < 16; i++) {
+    sumMv += analogReadMilliVolts(BATTERY_PIN);
+  }
+  // Dzielnik 1:1 na płytce FireBeetle 2 ESP32-C6 -> mnożymy przez 2
+  return (sumMv / 16.0f) * 2.0f / 1000.0f;
+}
+
+int readBatteryPercent() {
+  const float v = readBatteryVoltage();
+  // Typowy zakres Li-Po: 3.30 V (0%) -> 4.20 V (100%)
+  int pct = static_cast<int>((v - 3.30f) / (4.20f - 3.30f) * 100.0f);
+  if (pct < 0) pct = 0;
+  if (pct > 100) pct = 100;
+  return pct;
 }
