@@ -9,6 +9,7 @@
 #include <PMS.h>
 #include <TinyGPSPlus.h>
 #include <driver/gpio.h>
+#include <math.h>
 
 static Adafruit_BME280 bme;
 static RTC_DS3231 rtc;
@@ -29,6 +30,74 @@ static void setPinSafeHiZ(int pin) {
   pinMode(pin, INPUT);
   gpio_pullup_dis(static_cast<gpio_num_t>(pin));
   gpio_pulldown_dis(static_cast<gpio_num_t>(pin));
+}
+
+// Oblicza przybliżone stężenie gazu utleniającego (Rs rośnie, napięcie spada)
+// z wykorzystaniem stosunku Rs/R0 (rezystor RL skraca się we wzorze)
+static float calcOxidizingGasPpm(float vSensor,
+                                 float vcc,
+                                 float v0CleanAir,
+                                 float ppmAt2xR0,
+                                 float curveExp,
+                                 float maxPpm,
+                                 float &outRatio) {
+  const float vMin = 0.05f;
+  const float vMax = vcc - 0.05f;
+
+  const float vs = fmaxf(vMin, fminf(vSensor, vMax));
+  const float v0 = fmaxf(vMin, fminf(v0CleanAir, vMax));
+
+  // Rs/R0 = [v0 * (Vcc - vs)] / [vs * (Vcc - v0)]
+  const float ratio = (v0 * (vcc - vs)) / (vs * (vcc - v0));
+  outRatio = ratio;
+
+  if (ratio <= GAS_RATIO_DEADBAND) {
+    return 0.0f;
+  }
+
+  float ppm = ppmAt2xR0 * powf(ratio - 1.0f, curveExp);
+  if (ppm < 0.0f) ppm = 0.0f;
+  if (ppm > maxPpm) ppm = maxPpm;
+  return ppm;
+}
+
+void readOzone(Reading &r) {
+  if (!sensors5VActive) return;
+
+  const int samples = 20;
+  uint32_t sumMv = 0;
+  for (int i = 0; i < samples; i++) {
+    sumMv += analogReadMilliVolts(O3_PIN);
+  }
+  const float vPin = (sumMv / static_cast<float>(samples)) / 1000.0f;
+  // Kompensacja dzielnika 1:1 (47k/47k) przed pinem ADC
+  const float vSensor = vPin * O3_DIVIDER_RATIO;
+
+  float ratio = 1.0f;
+  r.v[O3] = calcOxidizingGasPpm(vSensor, O3_VCC, O3_V0_CLEAN_AIR,
+                                O3_PPM_AT_2X_R0, O3_CURVE_EXP, O3_RANGE_PPM, ratio);
+
+  debugPrint("O3 MQ131: pin=" + String(vPin, 3) + "V, sensor=" + String(vSensor, 3) +
+             "V, Rs/R0=" + String(ratio, 2) + " -> " + String(r.v[O3], 2) + " ppm");
+}
+
+void readNO2(Reading &r) {
+  if (!sensors3V3Active) return;
+
+  const int samples = 20;
+  uint32_t sumMv = 0;
+  for (int i = 0; i < samples; i++) {
+    sumMv += analogReadMilliVolts(NO2_PIN);
+  }
+  const float vPin = (sumMv / static_cast<float>(samples)) / 1000.0f;
+  const float vSensor = vPin * NO2_DIVIDER_RATIO;
+
+  float ratio = 1.0f;
+  r.v[NO2] = calcOxidizingGasPpm(vSensor, NO2_VCC, NO2_V0_CLEAN_AIR,
+                                 NO2_PPM_AT_2X_R0, NO2_CURVE_EXP, NO2_RANGE_PPM, ratio);
+
+  debugPrint("NO2 SEN0574: sensor=" + String(vSensor, 3) +
+             "V, Rs/R0=" + String(ratio, 2) + " -> " + String(r.v[NO2], 3) + " ppm");
 }
 
 void beginSensors3V3() {
@@ -119,6 +188,10 @@ void pollSensors(bool poll5V) {
   }
 }
 
+bool hasGPSFix() {
+  return gps.location.isValid() && gps.location.age() < 10000;
+}
+
 void readBME280(Reading &r) {
   if (bmeReady) {
     r.v[AIR_TEMP] = bme.readTemperature();
@@ -139,35 +212,8 @@ void readParticles(Reading &r) {
   r.v[PM10] = static_cast<float>(pmsData.PM_AE_UG_10_0);
 }
 
-void readOzone(Reading &r) {
-  if (!sensors5VActive) return;
-
-  const int samples = 20;
-  long sum = 0;
-  for (int i = 0; i < samples; i++) {
-    sum += analogRead(O3_PIN);
-  }
-  const float adc = sum / static_cast<float>(samples);
-  // Uwaga: przy dzielniku 47k/47k napięcie na pinie ADC to połowa napięcia czujnika MQ131
-  const float voltage = adc * 3.3f / 4095.0f;
-  r.v[O3] = voltage * 100.0f;
-}
-
-void readNO2(Reading &r) {
-  if (!sensors3V3Active) return;
-
-  const int samples = 20;
-  long sum = 0;
-  for (int i = 0; i < samples; i++) {
-    sum += analogRead(NO2_PIN);
-  }
-  const float adc = sum / static_cast<float>(samples);
-  const float voltage = adc * 3.3f / 4095.0f;
-  r.v[NO2] = voltage * 0.5f;
-}
-
 void readGPS(Reading &r) {
-  if (gps.location.isValid() && gps.location.age() < 10000) {
+  if (hasGPSFix()) {
     r.lat = gps.location.lat();
     r.lon = gps.location.lng();
     r.fix = true;
@@ -215,8 +261,8 @@ float readBatteryVoltage() {
 
 int readBatteryPercent() {
   const float v = readBatteryVoltage();
-  // Typowy zakres Li-Po: 3.30 V (0%) -> 4.20 V (100%)
-  int pct = static_cast<int>((v - 3.30f) / (4.20f - 3.30f) * 100.0f);
+  // Zakres Li-Po: BATTERY_CRITICAL_V (0%) -> 4.20 V (100%)
+  int pct = static_cast<int>((v - BATTERY_CRITICAL_V) / (4.20f - BATTERY_CRITICAL_V) * 100.0f);
   if (pct < 0) pct = 0;
   if (pct > 100) pct = 100;
   return pct;

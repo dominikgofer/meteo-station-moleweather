@@ -150,8 +150,8 @@ const char INDEX_HTML[] PROGMEM = R"WEATHER(
     <h2>Zarządzanie stacją</h2>
     <div class="toolbar" style="gap:10px;margin-bottom:12px;">
       <label class="muted">
-        Interwał bez Wi-Fi (s):
-        <input id="sleepSecInput" type="number" min="10" max="86400" style="width:95px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;margin-left:4px;">
+        Interwał bez Wi-Fi (min):
+        <input id="sleepMinInput" type="number" min="1" max="1440" step="1" style="width:95px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;margin-left:4px;">
       </label>
       <button id="saveSettingsBtn" type="button">Zapisz interwał</button>
     </div>
@@ -162,7 +162,7 @@ const char INDEX_HTML[] PROGMEM = R"WEATHER(
       <button id="clearDataBtn" type="button" style="border-color:#fca5a5;color:#991b1b;">Wyczyść dane</button>
       <button id="powerOffBtn" type="button" style="background:#1e293b;color:#fff;border-color:#1e293b;">Wyłącz stację</button>
     </div>
-    <p id="settingsMsg" class="muted">np. 180 s = 3 min, 900 s = 15 min. Wyłączona stacja budzi się tylko przyciskiem.</p>
+    <p id="settingsMsg" class="muted">np. 5 min, 15 min, 60 min (1 godz.). Wyłączona stacja budzi się tylko przyciskiem.</p>
   </section>
 
   <details id="debug" hidden>
@@ -191,7 +191,7 @@ const metrics = [
   { idx: 4, name: 'PM1.0', unit: 'µg/m³', digits: 1 },
   { idx: 5, name: 'PM2.5', unit: 'µg/m³', digits: 1 },
   { idx: 6, name: 'PM10', unit: 'µg/m³', digits: 1 },
-  { idx: 7, name: 'Ozon O3', unit: 'ppb', digits: 1 },
+  { idx: 7, name: 'Ozon O3', unit: 'ppm', digits: 2 },
   { idx: 8, name: 'Dwutlenek azotu NO2', unit: 'ppm', digits: 3 }
 ];
 
@@ -225,11 +225,18 @@ function uptime(ms) {
   return Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
 }
 
-function timeLabel(r) {
-  if (r.utc && r.utc > 1000000000) {
-    return new Date(r.utc * 1000).toISOString().slice(11, 19);
+function formatAxisTime(tVal, spanSec, useUtc) {
+  if (useUtc) {
+    const iso = new Date(tVal * 1000).toISOString();
+    if (spanSec >= 86400) {
+      return iso.slice(8, 10) + '.' + iso.slice(5, 7) + ' ' + iso.slice(11, 16);
+    }
+    if (spanSec >= 3600) {
+      return iso.slice(11, 16);
+    }
+    return iso.slice(11, 19);
   }
-  return '#' + r.id;
+  return uptime(Math.max(0, tVal) * 1000);
 }
 
 function setStatus(cls, text) {
@@ -276,9 +283,9 @@ function renderLogs(text) {
   lines.forEach(line => {
     const div = document.createElement('div');
     div.className = 'log-line';
-    if (/ERROR|failed|unavailable/i.test(line)) div.classList.add('log-err');
-    else if (/Sample #|ready|successfully/i.test(line)) div.classList.add('log-ok');
-    else if (/Wi-Fi|Button|AP/i.test(line)) div.classList.add('log-net');
+    if (/ERROR|failed|unavailable|CRITICAL/i.test(line)) div.classList.add('log-err');
+    else if (/Sample #|ready|successfully|acquired/i.test(line)) div.classList.add('log-ok');
+    else if (/Wi-Fi|Button|AP|GPS/i.test(line)) div.classList.add('log-net');
     div.textContent = line;
     frag.appendChild(div);
   });
@@ -333,7 +340,7 @@ async function refresh() {
       $('battery').textContent = 'Bateria: ' + d.batPct + '% (' + d.batV.toFixed(2) + ' V)';
     }
     if (!settingsLoaded && Number.isFinite(d.sleepSec)) {
-      $('sleepSecInput').value = d.sleepSec > 0 ? d.sleepSec : 180;
+      $('sleepMinInput').value = d.sleepSec > 0 ? Math.max(1, Math.round(d.sleepSec / 60)) : 15;
       if (d.sleepSec === 0) {
         $('settingsMsg').textContent = 'Stacja jest obecnie WYŁĄCZONA. Kliknij "Zapisz interwał", aby ją włączyć.';
       }
@@ -405,13 +412,20 @@ function drawChart() {
   const lo = minV - pad;
   const hi = maxV + pad;
 
-  const left = 58, right = 16, top = 16, bottom = 32;
+  const left = 58, right = 18, top = 16, bottom = 34;
   const pw = Math.max(1, w - left - right);
   const ph = Math.max(1, h - top - bottom);
 
-  const x = idx => good.length === 1
+  // Proporcjonalna oś czasu (preferujemy RTC UTC, przy braku RTC używamy r.ms)
+  const useUtc = good.every(r => Number.isFinite(r.utc) && r.utc > 1000000000);
+  const times = good.map((r, idx) => useUtc ? r.utc : (Number.isFinite(r.ms) ? r.ms / 1000 : idx));
+  const tMin = Math.min(...times);
+  const tMax = Math.max(...times);
+  const tSpan = tMax - tMin;
+
+  const x = idx => (good.length === 1 || tSpan <= 0)
     ? left + pw / 2
-    : left + (idx / (good.length - 1)) * pw;
+    : left + ((times[idx] - tMin) / tSpan) * pw;
   const y = r => top + ((hi - r.v[m.idx]) / (hi - lo)) * ph;
 
   // Siatka pozioma i etykiety osi Y
@@ -429,13 +443,30 @@ function drawChart() {
     ctx.fillText((hi - (i * (hi - lo)) / 4).toFixed(m.digits), left - 8, yy + 4);
   }
 
-  // Etykiety osi X (początek i koniec)
+  // Siatka pionowa i etykiety osi czasu X
   ctx.fillStyle = '#64748b';
-  ctx.textAlign = 'left';
-  ctx.fillText(timeLabel(good[0]), left, h - 10);
-  if (good.length > 1) {
-    ctx.textAlign = 'right';
-    ctx.fillText(timeLabel(good[good.length - 1]), left + pw, h - 10);
+  if (good.length === 1 || tSpan <= 0) {
+    ctx.textAlign = 'center';
+    ctx.fillText(formatAxisTime(tMin, 0, useUtc), left + pw / 2, h - 10);
+  } else {
+    const tickCount = w < 460 ? 2 : 4;
+    for (let i = 0; i <= tickCount; i++) {
+      const frac = i / tickCount;
+      const xx = left + frac * pw;
+      const tVal = tMin + frac * tSpan;
+
+      if (i > 0 && i < tickCount) {
+        ctx.strokeStyle = '#f1f5f9';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(xx, top);
+        ctx.lineTo(xx, top + ph);
+        ctx.stroke();
+      }
+
+      ctx.textAlign = i === 0 ? 'left' : (i === tickCount ? 'right' : 'center');
+      ctx.fillText(formatAxisTime(tVal, tSpan, useUtc), xx, h - 10);
+    }
   }
 
   // Wypełnienie pod wykresem
@@ -482,14 +513,19 @@ $('copyLogs').addEventListener('click', () => {
 });
 
 $('saveSettingsBtn').addEventListener('click', async () => {
-  const s = Number($('sleepSecInput').value);
+  const m = Math.round(Number($('sleepMinInput').value));
+  if (!Number.isFinite(m) || m < 1 || m > 1440) {
+    $('settingsMsg').textContent = 'Podaj liczbę minut od 1 do 1440.';
+    return;
+  }
   $('settingsMsg').textContent = 'Zapisywanie...';
   try {
-    const res = await fetch('/api/settings?sleepSec=' + encodeURIComponent(s), { method: 'POST', cache: 'no-store' });
+    const res = await fetch('/api/settings?sleepMin=' + encodeURIComponent(m), { method: 'POST', cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
-    $('sleepSecInput').value = data.sleepSec;
-    $('settingsMsg').textContent = 'Zapisano! Stacja będzie budzić się co ' + data.sleepSec + ' s.';
+    const savedMin = Number.isFinite(data.sleepMin) ? data.sleepMin : Math.round(data.sleepSec / 60);
+    $('sleepMinInput').value = savedMin;
+    $('settingsMsg').textContent = 'Zapisano! Stacja będzie budzić się co ' + savedMin + ' min.';
   } catch (e) {
     $('settingsMsg').textContent = 'Błąd zapisu: ' + e.message;
   }

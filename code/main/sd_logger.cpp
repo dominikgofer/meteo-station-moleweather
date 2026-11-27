@@ -47,7 +47,7 @@ bool beginSD() {
   if (!SD.exists(CSV_FILE_NAME)) {
     File file = SD.open(CSV_FILE_NAME, FILE_WRITE);
     if (file) {
-      file.println("Data_Czas;Temperatura_C;Cisnienie_hPa;WysokoscBME_m;Wilgotnosc_%;PM1_0_ug3;PM2_5_ug3;PM10_0_ug3;O3_ppb;NO2_ppm;Szer_Geogr;Dlug_Geogr;Satelity;WysokoscGPS_m");
+      file.println("Data_Czas;Temperatura_C;Cisnienie_hPa;WysokoscBME_m;Wilgotnosc_%;PM1_0_ug3;PM2_5_ug3;PM10_0_ug3;O3_ppm;NO2_ppm;Szer_Geogr;Dlug_Geogr;Satelity;WysokoscGPS_m");
       file.close();
       debugPrint("Created new CSV file with headers");
     } else {
@@ -85,10 +85,15 @@ void saveReadingToSD(const Reading &r) {
 
   const float temp = isfinite(r.v[AIR_TEMP]) ? r.v[AIR_TEMP] : 0.0f;
   const float press = isfinite(r.v[PRESSURE]) ? r.v[PRESSURE] : 0.0f;
-  const float altBME = readBMEAltitude();
+  const float altBME = (isfinite(r.v[PRESSURE]) && r.v[PRESSURE] > 0.0f)
+    ? (44330.0f * (1.0f - powf(r.v[PRESSURE] / SEALEVELPRESSURE_HPA, 0.1903f)))
+    : 0.0f;
   const float hum = isfinite(r.v[HUMIDITY]) ? r.v[HUMIDITY] : 0.0f;
-  const float o3 = isfinite(r.v[O3]) ? r.v[O3] : 0.0f;
   const float no2 = isfinite(r.v[NO2]) ? r.v[NO2] : 0.0f;
+
+  char o3Buf[16];
+  if (isfinite(r.v[O3])) snprintf(o3Buf, sizeof(o3Buf), "%.2f", r.v[O3]);
+  else                   snprintf(o3Buf, sizeof(o3Buf), "Brak");
 
   char pm1Buf[12], pm25Buf[12], pm10Buf[12];
   if (isfinite(r.v[PM1]))  snprintf(pm1Buf, sizeof(pm1Buf), "%d", static_cast<int>(r.v[PM1]));
@@ -118,9 +123,9 @@ void saveReadingToSD(const Reading &r) {
 
   char row[240];
   snprintf(row, sizeof(row),
-           "%s;%.2f;%.2f;%.2f;%.2f;%s;%s;%s;%.2f;%.3f;%s;%s;%u;%s",
+           "%s;%.2f;%.2f;%.2f;%.2f;%s;%s;%s;%s;%.3f;%s;%s;%u;%s",
            timeBuffer, temp, press, altBME, hum,
-           pm1Buf, pm25Buf, pm10Buf, o3, no2,
+           pm1Buf, pm25Buf, pm10Buf, o3Buf, no2,
            latBuf, lonBuf, static_cast<unsigned int>(r.sats),
            altGpsBuf);
 
@@ -203,7 +208,7 @@ void loadHistoryFromSD(Reading *historyBuf,
     r.v[PM1]  = (strncmp(cols[5], "Brak", 4) != 0) ? strtof(cols[5], nullptr) : NAN;
     r.v[PM25] = (strncmp(cols[6], "Brak", 4) != 0) ? strtof(cols[6], nullptr) : NAN;
     r.v[PM10] = (strncmp(cols[7], "Brak", 4) != 0) ? strtof(cols[7], nullptr) : NAN;
-    r.v[O3] = strtof(cols[8], nullptr);
+    r.v[O3] = (strncmp(cols[8], "Brak", 4) != 0) ? strtof(cols[8], nullptr) : NAN;
     r.v[NO2] = strtof(cols[9], nullptr);
 
     if (strncmp(cols[10], "Brak", 4) != 0 && strncmp(cols[11], "Brak", 4) != 0) {
@@ -238,7 +243,7 @@ void clearSDData() {
 
   File file = SD.open(CSV_FILE_NAME, FILE_WRITE);
   if (file) {
-    file.println("Data_Czas;Temperatura_C;Cisnienie_hPa;WysokoscBME_m;Wilgotnosc_%;PM1_0_ug3;PM2_5_ug3;PM10_0_ug3;O3_ppb;NO2_ppm;Szer_Geogr;Dlug_Geogr;Satelity;WysokoscGPS_m");
+    file.println("Data_Czas;Temperatura_C;Cisnienie_hPa;WysokoscBME_m;Wilgotnosc_%;PM1_0_ug3;PM2_5_ug3;PM10_0_ug3;O3_ppm;NO2_ppm;Szer_Geogr;Dlug_Geogr;Satelity;WysokoscGPS_m");
     file.close();
     debugPrint("Cleared CSV file on reset");
   } else {

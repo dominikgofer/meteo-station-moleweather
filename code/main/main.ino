@@ -13,10 +13,12 @@
 #include "sd_logger.h"
 #include "web_server.h"
 
-// Niewielki stan zachowywany w pamięci RTC między cyklami deep sleep
+// Stan zachowywany w pamięci RTC między cyklami deep sleep
 RTC_DATA_ATTR static uint32_t rtcBootCount = 0;
 RTC_DATA_ATTR static uint32_t rtcSequenceNumber = 0;
 RTC_DATA_ATTR static char rtcBootId[9] = {0};
+RTC_DATA_ATTR static bool rtcNeedLongGpsWait = false;
+RTC_DATA_ATTR static bool rtcLowBatteryLockout = false;
 
 static Reading history[HISTORY_SIZE];
 static size_t historyHead = 0;
@@ -28,6 +30,7 @@ static bool power5VOn = false;
 static bool wifiModeActive = false;
 static bool powerOffRequested = false;
 static uint32_t lastWifiSampleAt = 0;
+static uint32_t lastBatteryCheckAt = 0;
 
 static uint32_t sleepIntervalSec = SLEEP_INTERVAL_SEC;
 static uint32_t wifiIntervalMs = WIFI_SAMPLE_INTERVAL_MS;
@@ -96,29 +99,71 @@ static void waitForButtonRelease() {
   delay(50);
 }
 
-static void enterDeepSleep() {
+static bool isBatteryCritical() {
+  const float v = readBatteryVoltage();
+  // Jeśli odczyt < 0.5 V (np. praca na USB bez baterii z otwartym dzielnikiem), nie blokuj płytki
+  if (v < BATTERY_PRESENT_MIN_V) return false;
+
+  if (rtcLowBatteryLockout) {
+    if (v >= BATTERY_RECOVER_V) {
+      rtcLowBatteryLockout = false;
+      return false;
+    }
+    return true;
+  }
+
+  if (v <= BATTERY_CRITICAL_V) {
+    rtcLowBatteryLockout = true;
+    return true;
+  }
+  return false;
+}
+
+static void enterLowBatterySleep() {
+  rtcLowBatteryLockout = true;
   stopAccessPoint();
   digitalWrite(BTN_LIGHT_PIN, HIGH);
 
-  // Wyłącz zasilanie obu szyn i przestaw wszystkie piny komunikacyjne w stan Hi-Z
   powerOff5V();
   powerOff3V3();
-
-  // Poczekaj aż użytkownik puści przycisk, żeby ESP32 nie wybudziło się od razu ponownie
   waitForButtonRelease();
 
-  // Zablokuj stan wyłączony na MOSFET-ach i LED na czas deep sleep
   gpio_hold_en(static_cast<gpio_num_t>(MOSFET_3V3_PIN));
   gpio_hold_en(static_cast<gpio_num_t>(MOSFET_5V_PIN));
   gpio_hold_en(static_cast<gpio_num_t>(BTN_LIGHT_PIN));
 
-  // Skonfiguruj pin LP GPIO 3 do wybudzania stanem niskim z wewnętrznym pull-upem
+  // Wyłącz wszystkie źródła wybudzania (ZERO timera!)
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+
+  // Zostawiamy tylko przycisk, aby po naładowaniu ogniwa > BATTERY_RECOVER_V dało się wybudzić stację.
+  // Przypadkowe kliknięcie przy rozładowanej baterii uśpi stację z powrotem natychmiast w setup().
+  rtc_gpio_init(static_cast<gpio_num_t>(BTN_INPUT_PIN));
+  rtc_gpio_set_direction(static_cast<gpio_num_t>(BTN_INPUT_PIN), RTC_GPIO_MODE_INPUT_ONLY);
+  rtc_gpio_pullup_en(static_cast<gpio_num_t>(BTN_INPUT_PIN));
+  rtc_gpio_pulldown_dis(static_cast<gpio_num_t>(BTN_INPUT_PIN));
+  esp_deep_sleep_enable_gpio_wakeup(1ULL << BTN_INPUT_PIN, ESP_GPIO_WAKEUP_GPIO_LOW);
+
+  esp_deep_sleep_start();
+}
+
+static void enterDeepSleep() {
+  stopAccessPoint();
+  digitalWrite(BTN_LIGHT_PIN, HIGH);
+
+  powerOff5V();
+  powerOff3V3();
+  waitForButtonRelease();
+
+  gpio_hold_en(static_cast<gpio_num_t>(MOSFET_3V3_PIN));
+  gpio_hold_en(static_cast<gpio_num_t>(MOSFET_5V_PIN));
+  gpio_hold_en(static_cast<gpio_num_t>(BTN_LIGHT_PIN));
+
   rtc_gpio_init(static_cast<gpio_num_t>(BTN_INPUT_PIN));
   rtc_gpio_set_direction(static_cast<gpio_num_t>(BTN_INPUT_PIN), RTC_GPIO_MODE_INPUT_ONLY);
   rtc_gpio_pullup_en(static_cast<gpio_num_t>(BTN_INPUT_PIN));
   rtc_gpio_pulldown_dis(static_cast<gpio_num_t>(BTN_INPUT_PIN));
 
-  // Jeśli sleepIntervalSec == 0 (stacja wyłączona), nie ustawiamy timera — budzi tylko przycisk
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
   if (sleepIntervalSec > 0) {
     esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(sleepIntervalSec) * 1000000ULL);
   }
@@ -143,7 +188,7 @@ static void requestPowerOff() {
 }
 
 static void enterWifiMode() {
-  // W trybie Wi-Fi szyna 5V MUSI być wyłączona, może działać tylko 3.3V
+  // W trybie Wi-Fi szyna 5V MUSI być wyłączona, działa tylko 3.3V
   powerOff5V();
   powerOn3V3();
 
@@ -163,22 +208,15 @@ static void enterWifiMode() {
 
   waitForButtonRelease();
   lastWifiSampleAt = millis();
+  lastBatteryCheckAt = millis();
   wifiModeActive = true;
 }
 
-static void takeSample() {
-  Reading r;
+static void storeAndLogReading(Reading &r) {
   r.id = ++sequenceNumber;
   rtcSequenceNumber = sequenceNumber;
   r.ms = uptimeMs();
   r.utc = readClockUTC(r.ms);
-
-  readBME280(r);
-  readProbe(r);
-  readParticles(r);
-  readOzone(r);
-  readNO2(r);
-  readGPS(r);
 
   history[historyHead] = r;
   historyHead = (historyHead + 1) % HISTORY_SIZE;
@@ -197,32 +235,91 @@ static void takeSample() {
   }
 }
 
-static void runMeasurementCycle() {
-  powerOn3V3();
-  powerOn5V();
+static void takeWifiSample() {
+  Reading r;
+  readBME280(r);
+  readProbe(r);
+  readParticles(r);
+  readOzone(r);
+  readNO2(r);
+  readGPS(r);
+  storeAndLogReading(r);
+}
 
-  // Wygrzewanie PMS7003 / MQ131 i odbieranie ramek UART z równoczesnym nasłuchem przycisku
-  const uint32_t startMs = millis();
+// Zwraca true, jeśli przerwano czekanie przyciskiem Wi-Fi (lub niską baterią -> deep sleep)
+static bool waitWithChecks(uint32_t waitStartMs, uint32_t maxDurationMs, bool poll5V, bool stopOnGpsFix) {
   uint32_t btnLowSince = 0;
+  uint32_t lastBatMs = millis();
 
-  while (static_cast<uint32_t>(millis() - startMs) < WARMUP_5V_MS) {
-    pollSensors(true);
+  while (static_cast<uint32_t>(millis() - waitStartMs) < maxDurationMs) {
+    pollSensors(poll5V);
+
+    if (stopOnGpsFix && hasGPSFix()) {
+      debugPrint("GPS fix acquired early!");
+      return false;
+    }
 
     if (digitalRead(BTN_INPUT_PIN) == LOW) {
       if (btnLowSince == 0) btnLowSince = millis();
       if (static_cast<uint32_t>(millis() - btnLowSince) >= 40) {
-        debugPrint("Button pressed during warmup -> switching to Wi-Fi mode");
+        debugPrint("Button pressed during cycle -> switching to Wi-Fi mode");
         enterWifiMode();
-        return;
+        return true;
       }
     } else {
       btnLowSince = 0;
     }
 
+    const uint32_t now = millis();
+    if (static_cast<uint32_t>(now - lastBatMs) >= 1000) {
+      lastBatMs = now;
+      if (isBatteryCritical()) {
+        enterLowBatterySleep();
+        return true;
+      }
+    }
+
     delay(10);
   }
+  return false;
+}
 
-  takeSample();
+static void runMeasurementCycle() {
+  const uint32_t cycleStartMs = millis();
+
+  // 1. Włącz 3.3V i NATYCHMIAST odczytaj BME280 zanim grzałki O3/NO2 podniosą temperaturę
+  powerOn3V3();
+  Reading r;
+  readBME280(r);
+
+  // 2. Włącz szynę 5V i rozgrzewaj czujniki przez WARMUP_5V_MS
+  powerOn5V();
+  const uint32_t warmupStartMs = millis();
+  if (waitWithChecks(warmupStartMs, WARMUP_5V_MS, true, false)) {
+    return; // przełączono do trybu Wi-Fi
+  }
+
+  // 3. Po rozgrzaniu pobierz dane z PMS, O3 i NO2, po czym od razu wyłącz prądożerne 5V
+  readProbe(r);
+  readParticles(r);
+  readOzone(r);
+  readNO2(r);
+  powerOff5V();
+
+  // 4. Przy pierwszym pomiarze po wyjściu z Wi-Fi daj GPS więcej czasu (do GPS_FIRST_FIX_TIMEOUT_MS)
+  if (rtcNeedLongGpsWait) {
+    if (!hasGPSFix()) {
+      debugPrint("First measurement after Wi-Fi -> waiting for GPS fix...");
+      if (waitWithChecks(cycleStartMs, GPS_FIRST_FIX_TIMEOUT_MS, false, true)) {
+        return; // przełączono do trybu Wi-Fi
+      }
+    }
+    rtcNeedLongGpsWait = false;
+  }
+
+  // 5. Odczytaj GPS, zapisz kompletny pomiar na SD i uśpij stację
+  readGPS(r);
+  storeAndLogReading(r);
   enterDeepSleep();
 }
 
@@ -239,6 +336,7 @@ static void checkWifiStopButton() {
 
     if (rawPressed) {
       debugPrint("Button pressed -> stopping Wi-Fi and going to deep sleep");
+      rtcNeedLongGpsWait = true; // pierwszy pomiar po wyłączeniu Wi-Fi da GPS-owi więcej czasu
       enterDeepSleep();
     }
   }
@@ -254,21 +352,29 @@ void setup() {
 
   initControlPins();
 
-  // Wczytaj zapisane interwały z pamięci nieulotnej
-  Preferences prefs;
-  prefs.begin("meteo", true);
-  sleepIntervalSec = prefs.getUInt("sleepSec", SLEEP_INTERVAL_SEC);
-  wifiIntervalMs = prefs.getUInt("wifiMs", WIFI_SAMPLE_INTERVAL_MS);
-  prefs.end();
-
   const esp_sleep_wakeup_cause_t wakeupCause = esp_sleep_get_wakeup_cause();
   const bool isReset = (wakeupCause == ESP_SLEEP_WAKEUP_UNDEFINED);
 
   if (isReset) {
     rtcBootCount = 0;
     rtcSequenceNumber = 0;
+    rtcNeedLongGpsWait = false; // zmień na true, jeśli długi fix GPS ma być też po twardym resecie
+    rtcLowBatteryLockout = false;
     snprintf(rtcBootId, sizeof(rtcBootId), "%08lx", static_cast<unsigned long>(esp_random()));
   }
+
+  // Natychmiastowe sprawdzenie napięcia baterii zanim cokolwiek włączymy
+  if (isBatteryCritical()) {
+    enterLowBatterySleep();
+    return;
+  }
+
+  // Wczytaj zapisane interwały z pamięci nieulotnej
+  Preferences prefs;
+  prefs.begin("meteo", true);
+  sleepIntervalSec = prefs.getUInt("sleepSec", SLEEP_INTERVAL_SEC);
+  wifiIntervalMs = prefs.getUInt("wifiMs", WIFI_SAMPLE_INTERVAL_MS);
+  prefs.end();
 
   rtcBootCount++;
   strncpy(bootId, rtcBootId, sizeof(bootId));
@@ -301,14 +407,22 @@ void loop() {
       return;
     }
 
+    const uint32_t now = millis();
+    if (static_cast<uint32_t>(now - lastBatteryCheckAt) >= 5000) {
+      lastBatteryCheckAt = now;
+      if (isBatteryCritical()) {
+        enterLowBatterySleep();
+        return;
+      }
+    }
+
     pollSensors(false); // odbieranie danych z GPS (tylko szyna 3.3V)
     loopWebServer();
     checkWifiStopButton();
 
-    const uint32_t now = millis();
     if (static_cast<uint32_t>(now - lastWifiSampleAt) >= wifiIntervalMs) {
       lastWifiSampleAt = now;
-      takeSample();
+      takeWifiSample();
     }
 
     delay(2);

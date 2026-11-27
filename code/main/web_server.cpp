@@ -182,6 +182,8 @@ static void handleData() {
   out += String(currentWifiMs);
   out += ",\"sleepSec\":";
   out += String(currentSleepSec);
+  out += ",\"sleepMin\":";
+  out += String(currentSleepSec / 60UL);
   out += ",\"wifiSec\":";
   out += String(currentWifiMs / 1000UL);
   out += ",\"capacity\":";
@@ -227,14 +229,21 @@ static void handleLogs() {
 }
 
 static void handleSettings() {
-  if (!server.hasArg("sleepSec")) {
-    server.send(400, "text/plain", "Brak parametru sleepSec");
+  uint32_t newSleepSec = 0;
+
+  if (server.hasArg("sleepMin")) {
+    uint32_t newSleepMin = static_cast<uint32_t>(strtoul(server.arg("sleepMin").c_str(), nullptr, 10));
+    if (newSleepMin > 0 && newSleepMin < 1) newSleepMin = 1;
+    if (newSleepMin > 1440) newSleepMin = 1440;
+    newSleepSec = newSleepMin * 60UL;
+  } else if (server.hasArg("sleepSec")) {
+    newSleepSec = static_cast<uint32_t>(strtoul(server.arg("sleepSec").c_str(), nullptr, 10));
+    if (newSleepSec > 0 && newSleepSec < 60) newSleepSec = 60;
+    if (newSleepSec > 86400) newSleepSec = 86400;
+  } else {
+    server.send(400, "text/plain", "Brak parametru sleepMin");
     return;
   }
-
-  uint32_t newSleepSec = static_cast<uint32_t>(strtoul(server.arg("sleepSec").c_str(), nullptr, 10));
-  if (newSleepSec > 0 && newSleepSec < 10) newSleepSec = 10;
-  if (newSleepSec > 86400) newSleepSec = 86400;
 
   if (sleepIntervalSecPtr != nullptr) *sleepIntervalSecPtr = newSleepSec;
 
@@ -243,9 +252,10 @@ static void handleSettings() {
   prefs.putUInt("sleepSec", newSleepSec);
   prefs.end();
 
-  debugPrint("Sleep interval updated: " + String(newSleepSec) + " s");
+  debugPrint("Sleep interval updated: " + String(newSleepSec / 60UL) + " min (" + String(newSleepSec) + " s)");
 
-  String out = "{\"ok\":true,\"sleepSec\":" + String(newSleepSec) + "}";
+  String out = "{\"ok\":true,\"sleepSec\":" + String(newSleepSec) +
+               ",\"sleepMin\":" + String(newSleepSec / 60UL) + "}";
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json; charset=utf-8", out);
 }

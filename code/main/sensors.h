@@ -9,6 +9,7 @@ void beginSensors5V();
 void endSensors5V();
 
 void pollSensors(bool poll5V);
+bool hasGPSFix();
 
 void readBME280(Reading &r);
 void readProbe(Reading &r);
