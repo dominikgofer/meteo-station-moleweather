@@ -26,8 +26,3 @@ W ramach projektu przenośnej stacji meteorologicznej działającej w warunkach 
 ### D. Nordic nRF (np. nRF52840)
 * **Zalety:** Legendarna, ultrawydajna energooszczędność w stanie uśpienia.
 * **Dlaczego odrzucony:** Układy te nie posiadają wbudowanego Wi-Fi (tylko BLE/Zigbee), co uniemożliwia postawienie lokalnego serwera www i wygodnego pobierania danych przez użytkownika w terenie. Mają też mniejszą pulę gotowych bibliotek dla złożonego zestawu czujników meteorologicznych w środowisku Arduino IDE.
-
----
-
-## 3. Wybór ostateczny: ESP32 (DevKit / WROOM-32)
-* **Dlaczego wygrywa:** ESP32 stanowi optymalny kompromis ("sweet spot"). Oferuje tryb głębokiego snu (*Deep Sleep*) pobierający mikroampery[cite: 3], potężny dwurdzeniowy procesor z 520 KB pamięci RAM, natywne Wi-Fi/Bluetooth do tworzenia lokalnego punktu dostępowego (AP) z interfejsem www[cite: 3] oraz bardzo bogaty ekosystem gotowych bibliotek dla czujników BME280, BH1750, PMS5003 i modułu GPS[cite: 3].

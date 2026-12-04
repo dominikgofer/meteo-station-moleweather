@@ -1,0 +1,20 @@
+title: MoleWeather
+description: Przenośna stacja meteorologiczna i monitorująca jakość powietrza na FireBeetle 2 ESP32-C6.
+lang: pl
+url: https://dominikgofer.github.io
+baseurl: /meteo-station-moleweather
+theme: minima
+markdown: kramdown
+
+header_pages:
+  - hardware.md
+  - firmware.md
+  - web-interface.md
+  - docs-status.md
+
+# Częścią strony są tylko pliki z front matter.
+# Reszta docs/ zostaje w repozytorium jako notatki robocze.
+exclude:
+  - superpowers
+  - outdated
+  - meeting-minutes

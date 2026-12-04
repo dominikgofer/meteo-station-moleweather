@@ -20,4 +20,3 @@ Aby zmaksymalizować żywotność wydruku 3D z ASA i zabezpieczyć go przed mikr
 
 ## 4. Analiza wpływu niskich temperatur na elektronikę i obudowę
 * W warunkach zimowych / górskich (testowo do -20°C) tworzywa sztuczne stają się bardziej kruche. Zastosowanie grubości ścianek min. 3 mm oraz odpowiedniej liczby obrysów (perimeters) w slicerze (min. 4 obrysy) zapewni obudowie odporność na przypadkowe uderzenia w plecaku podczas hikingu.
-* Dodatkowo uwzględniono ograniczenie programowe: czujnik pyłu PMS5003 ze względu na mechanikę optyczną wiatraczka i ryzyko zamarzania kondensatu nie powinien pracować w temperaturach poniżej -20°C – w takich warunkach kod musi wyłączać procedurę pomiaru PM, chroniąc silniczek przed uszkodzeniem mechanicznym.
