@@ -4,7 +4,7 @@ title: Sprzęt
 permalink: /hardware/
 ---
 
-Opis na podstawie [`code/main/config.h`](https://github.com/dominikgofer/meteo-station-moleweather/blob/main/code/main/config.h) i `sensors.cpp`. Schemat w katalogu `schematics/` pokazuje starszy układ (ESP32-C6-DevKitC, PMS5003, BH1750, DS18B20) i **nie odpowiada** obecnym połączeniom.
+Opis na podstawie [`code/main/config.h`](https://github.com/dominikgofer/meteo-station-moleweather/blob/main/code/main/config.h) i `sensors.cpp`. Schemat w katalogu `schematics/` pokazuje starszy układ (ESP32-C6-DevKitC, PMS5003, BH1750, DS18B20) i **nie odpowiada** obecnym połączeniom. Aktualne diagramy są na stronie [Schemat połączeń]({{ '/wiring/' | relative_url }}).
 
 ## Moduły
 
@@ -64,7 +64,7 @@ W trybie Wi-Fi szyna 5 V jest **zawsze wyłączona**. Skutek: pomiary na żywo m
 - Poniżej 0,5 V firmware uznaje, że ogniwa nie ma (praca z USB), i nie blokuje płytki.
 - Szczegóły blokady przy rozładowaniu: [Firmware]({{ '/firmware/#ochrona-ogniwa' | relative_url }}).
 
-W komentarzach kodu mowa o ogniwie Li-Po; lista zakupów zawiera koszyk i ogniwa 18650. Dokumentacja nie rozstrzyga, które ogniwo jest zamontowane w egzemplarzu stacji.
+Stację zasilają ogniwa Li-ion (lista zakupów: koszyk i ogniwa 18650 Samsung INR18650-35E). Komentarze w kodzie nazywają je Li-Po, ale zakresy napięć w firmware (3,25–4,20 V) pasują do ogniwa Li-ion.
 
 ## Obudowa
 

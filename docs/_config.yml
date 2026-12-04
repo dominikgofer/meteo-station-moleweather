@@ -8,6 +8,7 @@ markdown: kramdown
 
 header_pages:
   - hardware.md
+  - wiring.md
   - firmware.md
   - web-interface.md
   - docs-status.md

@@ -37,7 +37,7 @@ Te pliki są zapisem wymagań, zakupów lub historii, a nie opisem kodu, więc n
 - [`spec.md`](https://github.com/dominikgofer/meteo-station-moleweather/blob/main/docs/spec.md): wymaga pomiaru poziomu światła, którego firmware nie wykonuje.
 - [`shopping_list.md`](https://github.com/dominikgofer/meteo-station-moleweather/blob/main/docs/shopping_list.md) i `shopping_list_table.md`: zawierają SEN0321 i DS18B20, a nie zawierają MQ131. Odnośniki w `shopping_list_table.md` prowadzą do stałego commita `d24e449`, więc nadal działają.
 - [`feedback_summary.md`](https://github.com/dominikgofer/meteo-station-moleweather/blob/main/docs/feedback_summary.md) i protokoły w `meeting-minutes/`: zapis dyskusji z danego dnia, w tym o starej wersji z GSM i płytce LilyGo.
-- `schematics/`: schemat w tscircuit pokazuje starszy układ (ESP32-C6-DevKitC, PMS5003, BH1750, DS18B20, 2N7000 w masie PMS, inne piny). Zob. [Sprzęt]({{ '/hardware/' | relative_url }}).
+- `schematics/`: schemat w tscircuit pokazuje starszy układ (ESP32-C6-DevKitC, PMS5003, BH1750, DS18B20, 2N7000 w masie PMS, inne piny). Aktualny układ: [Schemat połączeń]({{ '/wiring/' | relative_url }}) i [Sprzęt]({{ '/hardware/' | relative_url }}).
 
 ## Zgodne z kodem
 
