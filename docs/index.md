@@ -1,6 +1,6 @@
 ---
 layout: home
-title: MoleWeather
+title: Strona główna
 ---
 
 MoleWeather to przenośna stacja meteorologiczna i monitorująca jakość powietrza. Budzi się według timera, wykonuje pomiar, dopisuje jeden wiersz do pliku CSV na karcie microSD i wraca do deep sleep. Przycisk uruchamia punkt dostępowy Wi-Fi z panelem na żywo dostępnym z telefonu.

@@ -1,6 +1,6 @@
 ---
 layout: page
-title: Interfejs WWW i dane
+title: Interfejs WWW
 permalink: /web-interface/
 ---
 
