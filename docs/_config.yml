@@ -13,6 +13,7 @@ header_pages:
   - firmware.md
   - web-interface.md
   - docs-status.md
+  - problems.md
 
 # Częścią strony są tylko pliki z front matter.
 # Reszta docs/ zostaje w repozytorium jako notatki robocze.
