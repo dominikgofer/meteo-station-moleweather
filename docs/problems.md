@@ -17,3 +17,4 @@ Pierwotna analiza ryzyka koncentrowała się na sprzęcie, magistrali I²C, arch
 ## Zarządzanie danymi i brak kontroli cyklu pracy z poziomu użytkownika
 * **Problem:** Automatyczne czyszczenie historii przy każdym resecie utrudniało pracę z danymi, a brak zdalnych opcji w panelu wymuszał ręczną ingerencję w kod lub kartę SD.
 * **Rozwiązanie:** Dodano pobieranie pliku `/dane.csv` przez HTTP, ręczny przycisk czyszczenia danych w panelu, zapis interwału wybudzania (`sleepSec`) w `Preferences` z poziomu telefonu oraz tryb „wyłączenia” stacji (`sleepSec = 0`, budzenie wyłącznie przyciskiem) wraz z podglądem napięcia i szacowanego naładowania ogniwa.
+
