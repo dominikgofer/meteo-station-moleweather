@@ -39,3 +39,6 @@ Pierwotna analiza ryzyka koncentrowała się na sprzęcie, magistrali I²C, arch
 
 ## Konkstrukcja klatki na czujniki
 * **Problem:** Klatka na czujniki nie jest w pełni optymalnie skonkstruowana. Wymagane uproszczenie pierwotnego modelu spowodowało, że ściany boczne nie posiadają ukośnych daszków, które służą do powstrzymywania opadów atmosferycznych od dostania się do środka. Dodatkowo, panel górny nie nachodzi na panele dwóch ścian bocznych, co oznacza, że szczeliną między tymi panelami woda może dostawać się do środka.
+
+## Nieodpowiedni czujnik ozonu
+* **Problem:** Czujnik ozonu (metalowy MQ131) ma zakres działania między 10ppm a 1000ppm, co oznacza, że minimalna wartość wykryta przez czujnik jest 200 razy większa od granicznej wartości bezpiecznej (zgodnie z WHO).
