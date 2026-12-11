@@ -15,13 +15,13 @@ Firmware stacji znajduje się w katalogu [`code/main/`](https://github.com/domin
 |---|---|:---:|---|
 | **Temperatura powietrza** | Bosch BME280 | °C | Odczyt natychmiast po włączeniu szyny 3.3 V, zanim grzałki czujników gazów nagrzeją wnętrze klatki |
 | **Wilgotność względna** | Bosch BME280 | % | Zakres 0–100% RH |
-| **Ciśnienie atmosferyczne** | Bosch BME280 | hPa | Plik CSV zawiera również wysokość wyliczoną barometrycznie ($p_0 = 1013,25\text{ hPa}$) |
+| **Ciśnienie atmosferyczne** | Bosch BME280 | hPa | Plik CSV zawiera również wysokość wyliczoną barometrycznie ($$p_0 = 1013,25\text{ hPa}$$) |
 | **Pył zawieszony PM1.0 / PM2.5 / PM10** | Plantower PMS7003 | µg/m³ | Laserowy pomiar rozproszenia światła; szyna 5 V załączana na 30 s rozgrzewania |
 | **Ozon (O₃)** | Winsen MQ131-H | ppm | Czujnik półprzewodnikowy (High Concentration, 10–1000 ppm) z dzielnikiem 1:1; wskaźnik trendu jakościowego |
 | **Dwutlenek azotu (NO₂)** | DFRobot SEN0574 | ppm | Czujnik MEMS GM-102B (0.1–10 ppm); wskaźnik jakościowy |
 | **Pozycja i wysokość GPS** | Digilent Pmod GPS | szer., dł., m n.p.m., satelity | Odbiornik MediaTek UART (9600 bps); przy braku fixa zapisywany jest stan `Brak_Fixu` |
 | **Czas rzeczywisty** | Maxim DS3231 RTC | `RRRR-MM-DD GG:MM:SS` | Precyzyjny zegar czasu rzeczywistego z podtrzymaniem bateryjnym; bez RTC: `Uptime_<ms>ms` |
-| **Napięcie baterii** | Dzielnik 1:1 na płytce | V, % | Sprzętowy dzielnik na GPIO 0; steruje blokadą podnapięciową przy $\le 3,25\text{ V}$ |
+| **Napięcie baterii** | Dzielnik 1:1 na płytce | V, % | Sprzętowy dzielnik na GPIO 0; steruje blokadą podnapięciową przy $$\le 3,25\text{ V}$$ |
 
 ---
 

@@ -92,7 +92,7 @@ Stacja została zaprojektowana z myślą o minimalizacji prądu spoczynkowego w 
 ```
 
 ### Klucz szyny 3.3 V (GPIO 7)
-- **Element wykonawczy:** Tranzystor P-MOSFET (SOT-23 na adapterze DIP, np. SI2301 / IRLML6402 o niskim $R_{DS(on)}$ i napięciu załączania $V_{GS(th)} \approx -0.9\text{ V}$).
+- **Element wykonawczy:** Tranzystor P-MOSFET (SOT-23 na adapterze DIP, np. SI2301 / IRLML6402 o niskim $$R_{DS(on)}$$ i napięciu załączania $$V_{GS(th)} \approx -0.9\text{ V}$$).
 - **Sterowanie:** Źródło (Source) podłączone do wyjścia 3.3 V płytki FireBeetle, Dren (Drain) zasila szynę 3.3 V czujników. Bramka (Gate) podciągnięta rezystorem 100 kΩ do 3.3 V (aby szyna pozostała wyłączona w trakcie resetu i stanu Hi-Z pinu) oraz połączona z GPIO 7.
 - **Logika:** `LOW` = szyna włączona, `HIGH` = szyna wyłączona.
 
@@ -104,8 +104,8 @@ Stacja została zaprojektowana z myślą o minimalizacji prądu spoczynkowego w 
 - **Logika:** `HIGH` = szyna włączona, `LOW` = szyna wyłączona.
 
 ### Sekwencja zasilania i zabezpieczenie przed prądem pasożytniczym
-1. **Włączenie 3.3 V:** GPIO 7 ustawione na `LOW` $\rightarrow$ odczekanie 250 ms na ustabilizowanie napięcia i pojemności odsprzęgających $\rightarrow$ inicjalizacja magistrali I²C, BME280, RTC DS3231, GPS i karty microSD.
-2. **Włączenie 5 V:** GPIO 6 ustawione na `HIGH` $\rightarrow$ odczekanie 150 ms na start przetwornicy Pololu $\rightarrow$ inicjalizacja portu `Serial1` dla PMS7003.
+1. **Włączenie 3.3 V:** GPIO 7 ustawione na `LOW` $$\rightarrow$$ odczekanie 250 ms na ustabilizowanie napięcia i pojemności odsprzęgających $$\rightarrow$$ inicjalizacja magistrali I²C, BME280, RTC DS3231, GPS i karty microSD.
+2. **Włączenie 5 V:** GPIO 6 ustawione na `HIGH` $$\rightarrow$$ odczekanie 150 ms na start przetwornicy Pololu $$\rightarrow$$ inicjalizacja portu `Serial1` dla PMS7003.
 3. **Wyłączenie szyn:** Przed zdjęciem zasilania firmware najpierw zamyka interfejsy programowe (`endSD()`, `endSensors3V3()`, `endSensors5V()`) i konfiguruje piny GPIO w tryb wysokiej impedancji (`INPUT` bez rezystorów podciągających). Zapobiega to zjawisku zasilania pasożytniczego wyłączonych układów scalonych przez diody zabezpieczające pinów wejściowych (ESD protection diodes).
 4. **Przejście w Deep Sleep:** Stany pinów sterujących (GPIO 6 = `LOW`, GPIO 7 = `HIGH`, GPIO 8 = `HIGH`) są zamrażane za pomocą `gpio_hold_en()`. Dzięki temu szyny pozostają pewnie odcięte przez cały okres uśpienia.
 

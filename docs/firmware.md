@@ -87,10 +87,10 @@ arduino-cli upload -p /dev/ttyACM0 --profile esp32c6 code/main
    - Jeśli programator zgłosi błąd połączenia (*Failed to connect to ESP32-C6*): wciśnij i przytrzymaj przycisk **BOOT** na płytce, wciśnij krótko przycisk **RST**, po czym zwolnij **BOOT**. Płytka przejdzie w tryb programowania ROM bootloadera.
 5. **Testowanie na zasilaniu USB vs pakiet bateryjny:**
    - *Start na samym kablu USB:* Napięcie baterii na GPIO 0 wynosi < 0,50 V. Firmware automatycznie wykrywa brak akumulatora i pomija procedurę blokady podnapięciowej. Pamiętaj: przetwornica 5 V i czujniki PMS7003/MQ131 nie zadziałają bez podłączonego pakietu akumulatorów na wejściu klucza.
-   - *Start z pakietem 1S2P Li-ion:* Po włączeniu zasilania stacja wykonuje pełny cykl pomiarowy (włączenie 3.3V $\rightarrow$ natychmiastowy odczyt BME280 $\rightarrow$ włączenie 5V $\rightarrow$ 30 s rozgrzewania PMS/O₃/NO₂/GPS $\rightarrow$ zapis rekordu do `/dane.csv` $\rightarrow$ odcięcie szyn $\rightarrow$ przejście w deep sleep na 15 min).
+   - *Start z pakietem 1S2P Li-ion:* Po włączeniu zasilania stacja wykonuje pełny cykl pomiarowy (włączenie 3.3V $$\rightarrow$$ natychmiastowy odczyt BME280 $$\rightarrow$$ włączenie 5V $$\rightarrow$$ 30 s rozgrzewania PMS/O₃/NO₂/GPS $$\rightarrow$$ zapis rekordu do `/dane.csv` $$\rightarrow$$ odcięcie szyn $$\rightarrow$$ przejście w deep sleep na 15 min).
 6. **Wybudzenie ze stanu wyłączenia (`sleepSec = 0`):**
    - Jeśli stacja została wyłączona z poziomu panelu (ustawiony interwał 0 s), timer uśpienia nie jest aktywny.
-   - Aby przywrócić pracę: wciśnij fizyczny przycisk na obudowie $\rightarrow$ stacja uruchomi punkt dostępowy Wi-Fi $\rightarrow$ połącz się z siecią `ognistyzuczek` $\rightarrow$ w panelu pod `http://192.168.4.1` ustaw interwał (np. 15 minut) i kliknij „Zapisz”.
+   - Aby przywrócić pracę: wciśnij fizyczny przycisk na obudowie $$\rightarrow$$ stacja uruchomi punkt dostępowy Wi-Fi $$\rightarrow$$ połącz się z siecią `ognistyzuczek` $$\rightarrow$$ w panelu pod `http://192.168.4.1` ustaw interwał (np. 15 minut) i kliknij „Zapisz”.
 
 ---
 
@@ -108,23 +108,26 @@ W katalogu `code/` znajdują się samodzielne szkice testowe pojedynczych moduł
 
 ## Przeliczanie czujników gazowych i stabilizacja
 
-### 1. Procedura wyznaczania napięcia bazowego $V_0$
-Wartości $V_0$ określają napięcie czujnika w czystym powietrzu atmosferycznym:
-* **$V_0 = 1,31\text{ V}$ dla O₃ (MQ131-H):** Zmierzone po wygrzaniu czujnika w czystym powietrzu otoczenia przy zasilaniu 5.0 V (napięcie sensora po uwzględnieniu dzielnika 1:1, czyli $2 \times V_{\text{pin}}$).
-* **$V_0 = 2,55\text{ V}$ dla NO₂ (SEN0574):** Zmierzone po ustabilizowaniu grzałki MEMS w czystym powietrzu przy zasilaniu 3.3 V.
+### 1. Procedura wyznaczania napięcia bazowego $$V_0$$
+Wartości $$V_0$$ określają napięcie czujnika w czystym powietrzu atmosferycznym:
+* **$$V_0 = 1,31\text{ V}$$ dla O₃ (MQ131-H):** Zmierzone po wygrzaniu czujnika w czystym powietrzu otoczenia przy zasilaniu 5.0 V (napięcie sensora po uwzględnieniu dzielnika 1:1, czyli $$2 \times V_{\text{pin}}$$).
+* **$$V_0 = 2,55\text{ V}$$ dla NO₂ (SEN0574):** Zmierzone po ustabilizowaniu grzałki MEMS w czystym powietrzu przy zasilaniu 3.3 V.
 
 ### 2. Wygrzewanie wstępne (*burn-in*) vs stabilizacja cykliczna
 * **Wygrzewanie wstępne nowego sensora:** Zgodnie z dokumentacją Winsen, czujnik MQ131 wymaga ponad 48 godzin ciągłego wygrzewania grzałki przed pierwszym użyciem pomiarowym. Czujnik DFRobot SEN0574 wymaga min. 5 minut wstępnej stabilizacji.
-* **Stabilizacja w cyklu uśpienia:** W standardowym cyklu stacja załącza szynę 5 V na **30 sekund** (`WARMUP_5V_MS = 30000`). W tym czasie grzałka osiąga stabilną temperaturę pracy, a wentylator PMS7003 uzyskuje stabilny, laminarny przepływ powietrza w komorze laserowej (zgodnie z zaleceniem Plantower $\ge 30\text{ s}$).
+* **Stabilizacja w cyklu uśpienia:** W standardowym cyklu stacja załącza szynę 5 V na **30 sekund** (`WARMUP_5V_MS = 30000`). W tym czasie grzałka osiąga stabilną temperaturę pracy, a wentylator PMS7003 uzyskuje stabilny, laminarny przepływ powietrza w komorze laserowej (zgodnie z zaleceniem Plantower $$\ge 30\text{ s}$$).
 
 ### 3. Krzywe czułości i interpretacja jednostki `ppm`
 Firmware wylicza rezystancję sensora i przybliża stężenie gazu wzorami:
+
 $$\frac{R_s}{R_0} = \frac{V_0 \cdot (V_{cc} - V_s)}{V_s \cdot (V_{cc} - V_0)}$$
+
 $$\text{ppm} = \text{ppm}_{\text{przy } 2\times R_0} \cdot \left(\frac{R_s}{R_0} - 1\right)^{\text{wykładnik}}$$
 
-* **Ozon (MQ131-H):** Przyjęto $R_s/R_0 = 2$ przy 200 ppm oraz wykładnik 1.50 na podstawie charakterystyki czujnika wysokich stężeń (10–1000 ppm). W czystym powietrzu zewnętrznym odczyty służą jako wskaźnik trendu jakościowego.
-* **Dwutlenek azotu (SEN0574 / GM-102B):** Przyjęto $R_s/R_0 = 2$ przy 3 ppm oraz wykładnik 1.30 (zakres 0.1–10 ppm).
-* **Strefa martwa:** Dla $R_s/R_0 \le 1,02$ firmware zwraca wartość 0.00 ppm, eliminując szum kwantyzacji przetwornika ADC.
+
+* **Ozon (MQ131-H):** Przyjęto $$R_s/R_0 = 2$$ przy 200 ppm oraz wykładnik 1.50 na podstawie charakterystyki czujnika wysokich stężeń (10–1000 ppm). W czystym powietrzu zewnętrznym odczyty służą jako wskaźnik trendu jakościowego.
+* **Dwutlenek azotu (SEN0574 / GM-102B):** Przyjęto $$R_s/R_0 = 2$$ przy 3 ppm oraz wykładnik 1.30 (zakres 0.1–10 ppm).
+* **Strefa martwa:** Dla $$R_s/R_0 \le 1,02$$ firmware zwraca wartość 0.00 ppm, eliminując szum kwantyzacji przetwornika ADC.
 
 ---
 
@@ -132,6 +135,6 @@ $$\text{ppm} = \text{ppm}_{\text{przy } 2\times R_0} \cdot \left(\frac{R_s}{R_0}
 
 | Parametr w `config.h` | Wartość | Znaczenie i reakcja systemu |
 |---|:---:|---|
-| `BATTERY_CRITICAL_V` | **3,25 V** | Napięcie krytycznego rozładowania. Przy $\le 3,25\text{ V}$ stacja natychmiast odcina obie szyny zasilania, wyłącza Wi-Fi i przechodzi w uśpienie bez timera. |
+| `BATTERY_CRITICAL_V` | **3,25 V** | Napięcie krytycznego rozładowania. Przy $$\le 3,25\text{ V}$$ stacja natychmiast odcina obie szyny zasilania, wyłącza Wi-Fi i przechodzi w uśpienie bez timera. |
 | `BATTERY_RECOVER_V` | **3,45 V** | Próg histerezy powrotu. Dopiero po naładowaniu pakietu powyżej 3,45 V i wciśnięciu przycisku blokada zostaje zdjęta. |
 | `BATTERY_PRESENT_MIN_V` | **0,50 V** | Próg detekcji obecności baterii. Poniżej 0,50 V firmware przyjmuje zasilanie z USB bez ogniwa i nie aktywuje blokady. |

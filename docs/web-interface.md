@@ -102,13 +102,13 @@ Data_Czas;Temperatura_C;Cisnienie_hPa;WysokoscBME_m;Wilgotnosc_%;PM1_0_ug3;PM2_5
 | `Data_Czas` | `RRRR-MM-DD GG:MM:SS` (z DS3231) | `Uptime_<ms>ms` | Czas z RTC. Bez RTC podawany jest czas pracy od startu bieżącego wybudzenia. |
 | `Temperatura_C` | Liczba zmiennoprzecinkowa (2 m. po przecinku) | `0.00` | Błąd odczytu magistrali I²C BME280 |
 | `Cisnienie_hPa` | Liczba zmiennoprzecinkowa (2 m. po przecinku) | `0.00` | Błąd odczytu magistrali I²C BME280 |
-| `WysokoscBME_m` | Liczba zmiennoprzecinkowa (2 m. po przecinku) | `0.00` | Wyliczana z ciśnienia względem $p_0 = 1013,25\text{ hPa}$ |
+| `WysokoscBME_m` | Liczba zmiennoprzecinkowa (2 m. po przecinku) | `0.00` | Wyliczana z ciśnienia względem $$p_0 = 1013,25\text{ hPa}$$ |
 | `Wilgotnosc_%` | Liczba zmiennoprzecinkowa (2 m. po przecinku) | `0.00` | Błąd odczytu magistrali I²C BME280 |
 | `PM1_0_ug3` | Liczba całkowita | `Brak` | Brak ramki PMS7003 lub wyłączona szyna 5 V (tryb Wi-Fi) |
 | `PM2_5_ug3` | Liczba całkowita | `Brak` | Brak ramki PMS7003 lub wyłączona szyna 5 V (tryb Wi-Fi) |
 | `PM10_0_ug3` | Liczba całkowita | `Brak` | Brak ramki PMS7003 lub wyłączona szyna 5 V (tryb Wi-Fi) |
 | `O3_ppm` | Liczba zmiennoprzecinkowa (2 m. po przecinku) | `Brak` | Wyłączona szyna 5 V (tryb Wi-Fi) lub błąd ADC |
-| `NO2_ppm` | Liczba zmiennoprzecinkowa (3 m. po przecinku) | `0.000` | Wartość 0.000 oznacza stężenie w strefie martwej ($R_s/R_0 \le 1,02$) |
+| `NO2_ppm` | Liczba zmiennoprzecinkowa (3 m. po przecinku) | `0.000` | Wartość 0.000 oznacza stężenie w strefie martwej ($$R_s/R_0 \le 1,02$$) |
 | `Szer_Geogr` | Format dziesiętny (6 m. po przecinku) | `Brak_Fixu` | Brak aktualnego fixa GPS (wiek pozycji > 10 s) |
 | `Dlug_Geogr` | Format dziesiętny (6 m. po przecinku) | `Brak_Fixu` | Brak aktualnego fixa GPS (wiek pozycji > 10 s) |
 | `Satelity` | Liczba całkowita | `0` | Liczba satelitów może być > 0 nawet przy braku pełnego fixa 3D |
@@ -120,7 +120,9 @@ Data_Czas;Temperatura_C;Cisnienie_hPa;WysokoscBME_m;Wilgotnosc_%;PM1_0_ug3;PM2_5
 
 1. **Rzeczywisty interwał między rekordami:**
    Wartość `sleepSec` (domyślnie 900 s = 15 minut) to czas spędzony w **głębokim uśpieniu** (*deep sleep*). Całkowity czas między kolejnymi wierszami w pliku CSV wynosi:
+
    $$T_{\text{cyklu}} = \text{sleepSec} + 0,25\text{ s (stabilizacja 3.3V)} + 30,0\text{ s (rozgrzewanie 5V)} + T_{\text{I/O}}$$
+
    czyli około **15 minut i 31 sekund** (lub dłużej, jeśli po wyjściu z trybu Wi-Fi aktywowało się oczekiwanie na pierwszy fix GPS do 60 s).
 2. **Konwencja czasu i strefa czasowa RTC:**
    Zegar DS3231 podczas synchronizacji przyjmuje czas lokalny komputera kompilującego. W pliku CSV zapisywany jest dokładny ciąg tekstowy `Data_Czas`. Przy braku zasilania RTC lub wyjętej baterii pastylkowej znacznik czasu ma postać `Uptime_<ms>ms`.

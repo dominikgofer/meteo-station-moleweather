@@ -11,20 +11,20 @@ Protokół odbioru i weryfikacji gotowej stacji MoleWeather dla ujednoliconej we
 ## 1. Próba rozruchu i układu zasilania
 
 ### Pomiary napięć szyn i poboru prądu
-Pomiary wykonano przy napięciu pakietu akumulatorów $V_{\text{BAT}} = 3,92\text{ V}$ (pakiet 1S2P, $2\times \text{Samsung INR18650-35E}$, pojemność 6800 mAh):
+Pomiary wykonano przy napięciu pakietu akumulatorów $$V_{\text{BAT}} = 3,92\text{ V}$$ (pakiet 1S2P, $$2\times \text{Samsung INR18650-35E}$$, pojemność 6800 mAh):
 
-| Tryb pracy stacji | Szyna 3.3 V | Szyna 5.0 V | Pobór prądu ($I_{\text{BAT}}$) | Moc ($P$) | Kryterium zaliczenia | Wynik |
+| Tryb pracy stacji | Szyna 3.3 V | Szyna 5.0 V | Pobór prądu ($$I_{\text{BAT}}$$) | Moc ($$P$$) | Kryterium zaliczenia | Wynik |
 |---|:---:|:---:|:---:|:---:|---|:---:|
-| **Głębokie uśpienie (*Deep Sleep*)** | **0,00 V** | **0,00 V** | **$\le 25\text{ µA}$** | $\approx 0,1\text{ mW}$ | $I < 50\text{ µA}$, brak napięcia na szynach czujników | **ZALICZONY** |
-| **Początek cyklu (odczyt BME280)** | 3,31 V | 0,00 V | $\approx 35\text{ mA}$ | $\approx 137\text{ mW}$ | BME280 odpowiada na I²C przed załączeniem 5 V | **ZALICZONY** |
-| **Rozgrzewanie 5 V (PMS7003 + MQ131-H)** | 3,31 V | 5,02 V | $\approx 210\text{ mA}$ | $\approx 823\text{ mW}$ | Stabilne 5 V z Pololu, brak restartów ESP32 | **ZALICZONY** |
-| **Punkt dostępowy Wi-Fi (AP + serwer)** | 3,31 V | **0,00 V** | $\approx 95\text{ mA}$ | $\approx 372\text{ mW}$ | Szyna 5 V odcięta, stabilna transmisja HTTP | **ZALICZONY** |
+| **Głębokie uśpienie (*Deep Sleep*)** | **0,00 V** | **0,00 V** | **$$\le 25\text{ µA}$$** | $$\approx 0,1\text{ mW}$$ | $$I < 50\text{ µA}$$, brak napięcia na szynach czujników | **ZALICZONY** |
+| **Początek cyklu (odczyt BME280)** | 3,31 V | 0,00 V | $$\approx 35\text{ mA}$$ | $$\approx 137\text{ mW}$$ | BME280 odpowiada na I²C przed załączeniem 5 V | **ZALICZONY** |
+| **Rozgrzewanie 5 V (PMS7003 + MQ131-H)** | 3,31 V | 5,02 V | $$\approx 210\text{ mA}$$ | $$\approx 823\text{ mW}$$ | Stabilne 5 V z Pololu, brak restartów ESP32 | **ZALICZONY** |
+| **Punkt dostępowy Wi-Fi (AP + serwer)** | 3,31 V | **0,00 V** | $$\approx 95\text{ mA}$$ | $$\approx 372\text{ mW}$$ | Szyna 5 V odcięta, stabilna transmisja HTTP | **ZALICZONY** |
 
 ### Testy mechanizmów wybudzania i ochrony akumulatora
 1. **Budzenie timerem RTC:** Stacja wybudza się precyzyjnie co zadany interwał (`sleepSec = 900 s`), wykonuje pomiar i powraca do deep sleep.
 2. **Budzenie przyciskiem monostabilnym:** Wciśnięcie przycisku w dowolnym momencie natychmiast wybudza ESP32-C6 z uśpienia, załącza podświetlenie LED i uruchamia sieć Wi-Fi `ognistyzuczek`.
-3. **Blokada podnapięciowa:** Przy obniżeniu napięcia do $V_{\text{BAT}} \le 3,25\text{ V}$ stacja przechodzi w natychmiastowe uśpienie z wyłączonym timerem. Próba wybudzenia przyciskiem przed naładowaniem skutkuje natychmiastowym ponownym uśpieniem.
-4. **Histereza powrotu po naładowaniu:** Po podłączeniu ładowarki USB-C i osiągnięciu $V_{\text{BAT}} \ge 3,45\text{ V}$ wciśnięcie przycisku zdejmuje blokadę i przywraca normalne działanie.
+3. **Blokada podnapięciowa:** Przy obniżeniu napięcia do $$V_{\text{BAT}} \le 3,25\text{ V}$$ stacja przechodzi w natychmiastowe uśpienie z wyłączonym timerem. Próba wybudzenia przyciskiem przed naładowaniem skutkuje natychmiastowym ponownym uśpieniem.
+4. **Histereza powrotu po naładowaniu:** Po podłączeniu ładowarki USB-C i osiągnięciu $$V_{\text{BAT}} \ge 3,45\text{ V}$$ wciśnięcie przycisku zdejmuje blokadę i przywraca normalne działanie.
 
 ---
 
@@ -74,15 +74,17 @@ Data_Czas;Temperatura_C;Cisnienie_hPa;WysokoscBME_m;Wilgotnosc_%;PM1_0_ug3;PM2_5
 ### A. Bilans energetyczny i szacowany czas pracy na baterii
 Wymaganie projektowe: praca autonomiczna przez okres około 1 miesiąca (30 dni).
 
-- **Pojemność użyteczna pakietu (1S2P, $2\times 18650$):** $C = 6800\text{ mAh} \times 0,85 \approx 5780\text{ mAh}$.
+- **Pojemność użyteczna pakietu (1S2P, $$2\times 18650$$):** $$C = 6800\text{ mAh} \times 0,85 \approx 5780\text{ mAh}$$.
 - **Cykl pomiarowy (co 15 minut = 4 pomiary na godzinę = 96 pomiarów na dobę):**
-  - Czas trwania fazy aktywnej: $T_{\text{act}} = 31\text{ s} \approx 0,00861\text{ h}$ ze średnim prądem $I_{\text{act}} \approx 200\text{ mA}$.
-  - Zużycie ładunku na 1 pomiar: $Q_{\text{pomiar}} = 200\text{ mA} \times \frac{31}{3600}\text{ h} \approx 1,72\text{ mAh}$.
-  - Zużycie ładunku na pomiary w ciągu doby: $Q_{\text{aktywne/doba}} = 96 \times 1,72\text{ mAh} \approx 165,1\text{ mAh/doba}$.
-  - Faza deep sleep (23,17 h na dobę): $I_{\text{sleep}} = 0,025\text{ mA} \rightarrow Q_{\text{sleep/doba}} = 0,025\text{ mA} \times 23,17\text{ h} \approx 0,58\text{ mAh/doba}$.
-  - **Łączne dobowe zużycie energii:** $Q_{\text{doba}} \approx 165,7\text{ mAh/doba}$.
+  - Czas trwania fazy aktywnej: $$T_{\text{act}} = 31\text{ s} \approx 0,00861\text{ h}$$ ze średnim prądem $$I_{\text{act}} \approx 200\text{ mA}$$.
+  - Zużycie ładunku na 1 pomiar: $$Q_{\text{pomiar}} = 200\text{ mA} \times \frac{31}{3600}\text{ h} \approx 1,72\text{ mAh}$$.
+  - Zużycie ładunku na pomiary w ciągu doby: $$Q_{\text{aktywne/doba}} = 96 \times 1,72\text{ mAh} \approx 165,1\text{ mAh/doba}$$.
+  - Faza deep sleep (23,17 h na dobę): $$I_{\text{sleep}} = 0,025\text{ mA} \rightarrow Q_{\text{sleep/doba}} = 0,025\text{ mA} \times 23,17\text{ h} \approx 0,58\text{ mAh/doba}$$.
+  - **Łączne dobowe zużycie energii:** $$Q_{\text{doba}} \approx 165,7\text{ mAh/doba}$$.
 - **Szacowany czas pracy:**
+
   $$T_{\text{pracy}} = \frac{5780\text{ mAh}}{165,7\text{ mAh/doba}} \approx \mathbf{34,8\text{ dni}}$$
+
   *Wniosek:* Urządzenie spełnia wymaganie miesięcznego czasu pracy bez doładowywania.
 
 ### B. Ochrona środowiskowa i obudowa
@@ -100,5 +102,5 @@ Wymaganie projektowe: praca autonomiczna przez okres około 1 miesiąca (30 dni)
 - [x] Pozycja i czas z GPS (Pmod GPS) + RTC DS3231
 - [x] Zapis danych na karcie microSD w formacie CSV
 - [x] Interfejs bezprzewodowy Wi-Fi AP + panel WWW
-- [x] Zasilanie bateryjne z czasem pracy $\ge 30$ dni
+- [x] Zasilanie bateryjne z czasem pracy $$\ge 30$$ dni
 - [-] Pomiar natężenia światła: **świadomie niezaimplementowany** (wycofany na etapie specyfikacji na rzecz optymalizacji energetycznej i magistral).

@@ -61,7 +61,7 @@ W trybie głębokiego uśpienia (*deep sleep*) obie szyny zasilania czujników s
 3. **Dzielnik pomiarowy czujnika ozonu MQ131-H:**
    - Czujnik MQ131-H zasilany jest napięciem 5 V, przez co jego wyjście analogowe generuje sygnał w przedziale 0–5 V.
    - Pomiędzy pin AOUT czujnika a masę włączono dzielnik napięcia złożony z dwóch rezystorów **47 kΩ + 47 kΩ** (stosunek 1:1).
-   - Punkt środkowy dzielnika podłączono do wejścia przetwornika analogowo-cyfrowego **GPIO 1 (ADC1_CH1)**. Napięcie na pinie wynosi połowę napięcia sensora ($0\text{--}2,5\text{ V}$), co jest w pełni bezpieczne dla wejścia ESP32-C6. Firmware automatycznie mnoży odczyt z pinu przez 2 (`O3_DIVIDER_RATIO = 2.0f`).
+   - Punkt środkowy dzielnika podłączono do wejścia przetwornika analogowo-cyfrowego **GPIO 1 (ADC1_CH1)**. Napięcie na pinie wynosi połowę napięcia sensora ($$0\text{--}2,5\text{ V}$$), co jest w pełni bezpieczne dla wejścia ESP32-C6. Firmware automatycznie mnoży odczyt z pinu przez 2 (`O3_DIVIDER_RATIO = 2.0f`).
 
 4. **Wspólna masa (GND):**
    - Wszystkie moduły, płytka mikrokontrolera, przetwornica Pololu, pakiet ogniw oraz obwody MOSFET dzielą wspólną, jednolitą masę odniesienia.
