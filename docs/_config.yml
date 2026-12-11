@@ -12,7 +12,7 @@ header_pages:
   - wiring.md
   - firmware.md
   - web-interface.md
-  - docs-status.md
+  - acceptance-protocol.md
   - problems.md
 
 # Częścią strony są tylko pliki z front matter.

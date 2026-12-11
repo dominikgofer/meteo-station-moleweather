@@ -1,58 +1,59 @@
-1. Płytka \
-https://kamami.pl/firebeetle/1196981-firebeetle-2-esp32-c6-iot-plytka-rozwojowa-z-modulem-esp32-c6-5906623499458.html - 36zł
+# Zestawienie materiałowe (BOM) i lista zakupów
 
-2. Czujnik temperatury, wilgotności oraz ciśnienia BME280 \
-https://botland.com.pl/czujniki-cisnienia/11803-bme280-czujnik-wilgotnosci-temperatury-oraz-cisnienia-110kpa-i2cspi-33v-5904422366179.html - 35zł
+Niniejszy dokument przedstawia pełne zestawienie komponentów (BOM) faktycznie zamontowanych w wykonanym prototypie stacji MoleWeather, wraz z podziałem na elementy sfinansowane w ramach budżetu zajęć laboratoryjnych oraz elementy dokupione prywatnie przez zespół w trakcie integracji.
 
-3. Zegar czasu rzeczywistego DS3231 \
-https://botland.com.pl/moduly-rtc/3790-modul-rtc-ds3231-i2c-zegar-czasu-rzeczywistego-5904422373788.html - 18zł
+---
 
-4. Czujnik pyłów PM1.0, PM2.5, PM10.0 \
-https://botland.com.pl/czujniki-czystosci-powietrza/18373-czujnik-pylu-czystosci-powietrza-pm10-pm25-pm10-pms7003-33v-uart-5904422366681.html - 80zł (oczekiwanie na dostawe)
+## 1. Wykaz komponentów zamontowanych w prototypie (Final BOM)
 
-    https://botland.com.pl/czujniki-czystosci-powietrza/6797-czujnik-pyluczystosci-powietrza-pm10-pm25-pm10-pms5003-5v-uart-5904422359041.html#product_tab_specification - 80zł
+| Lp. | Komponent / Oznaczenie | Model / Specyfikacja | Ilość | Szyna / Interfejs | Źródło zakupu |
+|:---:|---|---|:---:|---|---|
+| **1** | Mikrokontroler IoT | **DFRobot FireBeetle 2 ESP32-C6** (DFR1075, RISC-V 160 MHz, ładowarka Li-ion) | 1 szt. | Złącze BAT (3.7 V) / USB-C | Zamówienie uczelniane |
+| **2** | Czujnik T / RH / P | **Bosch BME280** (moduł z regulatorem i pull-up I²C) | 1 szt. | Szyna 3.3 V / I²C (`0x76`) | Zamówienie uczelniane |
+| **3** | Zegar czasu rzeczywistego | **Maxim DS3231** (moduł RTC I²C z baterią podtrzymującą) | 1 szt. | Szyna 3.3 V / I²C (`0x68`) | Zamówienie uczelniane |
+| **4** | Laserowy czujnik pyłu zawieszonego | **Plantower PMS7003** (PM1.0, PM2.5, PM10) + adapter 8-pin na goldpin 2.54 mm | 1 szt. | Szyna 5.0 V / UART (`Serial1`, 9600 bps) | Zamówienie uczelniane |
+| **5** | Półprzewodnikowy czujnik ozonu | **Winsen MQ131-H** (wersja High Concentration: 10–1000 ppm O₃) | 1 szt. | Szyna 5.0 V / ADC (GPIO 1, dzielnik 1:1) | Zakup prywatny |
+| **6** | Czujnik dwutlenku azotu | **DFRobot SEN0574** (czujnik MEMS GM-102B: 0.1–10 ppm NO₂) | 1 szt. | Szyna 3.3 V / ADC (GPIO 2) | Zamówienie uczelniane |
+| **7** | Moduł odbiornika GPS | **Digilent Pmod GPS** (odbiornik MediaTek MT3329 / MTK3339) | 1 szt. | Szyna 3.3 V / UART (`Serial0`, 9600 bps) | Zasoby pracowni (dr Moroń) |
+| **8** | Czytnik kart microSD | **Moduł SPI microSD** (przetestowany i zasilany stabilnym 3.3 V) | 1 szt. | Szyna 3.3 V / SPI | Zamówienie uczelniane |
+| **9** | Karta pamięci microSD | **GoodRAM All-in-One 16 GB Class 10** (format FAT32) | 1 szt. | Złącze czytnika microSD | Zamówienie uczelniane |
+| **10** | Przetwornica step-up 5 V | **Pololu U3V40F5** (step-up 5 V, wydajność do 4 A) | 1 szt. | Zasilana z ogniwa przez klucz N-P | Zamówienie uczelniane |
+| **11** | Ogniwa akumulatorowe | **Samsung INR18650-35E** (Li-ion 3.7 V, 3400–3500 mAh) | 2 szt. | Pakiet równoległy 1S2P (~6800 mAh) | Zamówienie uczelniane |
+| **12** | Koszyk bateryjny | Koszyk na 2 akumulatory 18650 z dolutowanymi przewodami równoległymi | 1 szt. | Wyprowadzenie do złącza JST i klucza 5 V | Zamówienie uczelniane |
+| **13** | Złącze zasilania baterii | Wtyk **JST-PH 2.0 mm 2-pin** z przewodami (czerwony +, czarny -) | 1 szt. | Złącze BAT płytki FireBeetle | Zakup prywatny |
+| **14** | Tranzystory P-MOSFET | **SI2301 / IRLML6402** (obudowa SOT-23, logic-level P-channel) | 2 szt. | Klucz 3.3 V (GPIO 7) i klucz 5 V (Pololu) | Zamówienie uczelniane + prywatne |
+| **15** | Tranzystor N-MOSFET | **2N7002 / BSS138** (logic-level N-channel) | 1 szt. | Sterowanie bramką klucza 5 V (GPIO 6) | Zakup prywatny |
+| **16** | Płytki adaptera SOT-23 | Adaptery SMD SOT-23 na raster 2.54 mm (DIP) | 2 szt. | Montaż tranzystorów MOSFET na płytce stykowej | Zakup prywatny |
+| **17** | Rezystory bierne | Zestaw rezystorów węglowych 1/4 W: 100 kΩ (pull-up/down), 47 kΩ (dzielnik O₃), 220 Ω (LED) | 6 szt. | Obwody sterowania, pomiaru i LED | Zamówienie uczelniane + prywatne |
+| **18** | Przycisk wybudzania / Wi-Fi | Przycisk wandaloodporny monostabilny metalowy 16 mm z podświetleniem LED | 1 szt. | GPIO 3 (styk NO), GPIO 8 (katoda LED) | Zakup prywatny |
+| **19** | Płytka prototypowa | Płytka stykowa 830 pól (duża) / płytka uniwersalna do montażu kluczy | 1 szt. | Montaż magistrali zasilania i kluczy | Zakup prywatny |
+| **20** | Przewody połączeniowe | Zestaw przewodów połączeniowych M-M oraz F-M (10–20 cm) | 1 kpl. | Połączenia wewnętrzne modułów | Zamówienie uczelniane |
+| **21** | Obudowa elektroniki | Hermetyczna puszka instalacyjna IP65 z 4 śrubami i uszczelką gumową | 1 szt. | Komora elektroniki i zasilania | Zakup prywatny |
+| **22** | Dławnica kablowa | Skręcana dławnica kablowa PG7/PG9 z uszczelką | 1 szt. | Szczelny przepust kabla między komorami | Zakup prywatny |
+| **23** | Klatka na czujniki | Druk 3D z tworzywa **ASA** (Acrylonitrile Styrene Acrylate, kolor biały) | 1 kpl. | Zewnętrzna wentylowana klatka Stevensona | Druk we własnym zakresie |
+| **24** | Wkładki gwintowane i śruby | Mosiężne wkładki gwintowane M3 wprasowywane na gorąco + śruby M3 | 1 kpl. | Mocowanie paneli klatki czujników | Zakup prywatny |
 
-5. Sonda wodoodporna z czujnikiem temperatury DS18B20 \
-https://botland.com.pl/sondy-wodoodporne/16555-sonda-wodoodporna-z-czujnikiem-temperatury-ds18b20-okystar-3m-5904422307042.html#product_tab_specification - 18zł
+---
 
-6. Elektrochemiczny czujnik ozonu O3 \
-https://botland.com.pl/gravity-czujniki-gazow-i-pylow/16575-gravity-czujnik-ozonu-i2c-elektrochemiczny-dfrobot-sen0321-6959420916641.html - 235zł
+## 2. Rozliczenie zmian względem pierwotnej listy zakupowej
 
-7. Czujnik dwutlenku azotu NO2 \
-https://botland.com.pl/czujniki-gazow/23739-fermion-czujnik-dwutlenku-azotu-no2-mems-01-10ppm-dfrobot-sen0574-6959420923878.html - 33zł
+W trakcie realizacji projektu pierwotna lista zamówień została zrewidowana ze względów technicznych, rynkowych oraz konstrukcyjnych:
 
-8. Przetwornica step-up U3V40F5 \
-https://botland.com.pl/przetwornice-step-up/20747-u3v40f5-przetwornica-step-up-5v-4a-pololu-4012-5904422382421.html - 35zł
+1. **Czujnik ozonu:**
+   - *Pierwotnie planowano:* Elektrochemiczny czujnik DFRobot SEN0321 (I²C, Gravity).
+   - *Wdrożono:* Półprzewodnikowy czujnik Winsen MQ131-H (High Concentration) zasilany z szyny 5 V, odczytywany przez przetwornik ADC z symetrycznym dzielnikiem 47 kΩ + 47 kΩ. Zmiana podyktowana była dostępnością oraz wymogami budżetowymi.
+2. **Sonda temperatury DS18B20:**
+   - *Pierwotnie planowano:* Wodoodporna sonda przewodowa DS18B20 na magistralę 1-Wire.
+   - *Decyzja:* Zrezygnowano z montażu zewnętrznej sondy, ponieważ czujnik BME280 zapewnia precyzyjny pomiar temperatury powietrza w klatce Stevensona przy niższym skomplikowaniu okablowania i kodu.
+3. **Brakujące elementy mechaniczne i montażowe dokupione prywatnie:**
+   - Szczelna puszka instalacyjna IP65 na elektronikę oraz dławnica kablowa PG7/PG9.
+   - Wandaloodporny przycisk metalowy z pierścieniem LED (16 mm, IP67).
+   - N-MOSFET (2N7002/BSS138) oraz adaptery SMD SOT-23 do DIP (niezbędne do zrealizowania klucza kaskadowego szyny 5 V).
+   - Właściwy wtyk JST-PH 2.0 mm (pierwotny koszyk z linku Botland posiadał wtyk o innym rastrze, który nie pasował do gniazda na płytce FireBeetle 2).
+   - Większa płytka prototypowa umożliwiająca czytelne rozmieszczenie połączeń mas, szyn zasilania i kluczy tranzystorowych.
 
-9. Rezystory \
-3 rezystory 4.7k Ohma - https://botland.com.pl/rezystory-przewlekane/20152-rezystor-justpi-tht-cf-weglowy-14w-47k-30szt-5904422329303.html - 2zł \
-    1 rezystor 100k Ohma - https://botland.com.pl/rezystory-przewlekane/20020-rezystor-justpi-tht-cf-weglowy-14w-100k-30szt-5904422329082.html - 2zł
+---
 
-10. Przewody \
-Połączenia męsko-męskie - https://botland.com.pl/przewody-polaczeniowe-mesko-meskie/19947-przewody-polaczeniowe-mesko-meskie-justpi-10cm-40szt-5904422328689.html - 7zł
+## 3. Zasilanie czytnika microSD
 
-    Połączenia żeńsko-męskie - https://botland.com.pl/przewody-polaczeniowe-zensko-meskie/19949-przewody-polaczeniowe-zensko-meskie-justpi-10cm-40szt-5904422328696.html - 6zł
-
-11. Koszyk na akumulatory bez przewodów \
-https://botland.com.pl/koszyki-na-baterie/16517-koszyk-na-2-akumulatory-typu-18650-bez-przewodow-5904422344603.html - 6zł
-
-12. Ogniwa 18650 3400mAh \
-https://botland.com.pl/akumulatory-li-ion/15216-ogniwo-18650-li-ion-samsung-inr18650-35e-3400mah-5904422343071.html - 30zł * 2 = 60zł
-
-13. Moduł GPS Pmod \
-Dostepny u pana doktora Moronia.
-
-14. Czytnik kart SD \
-https://botland.com.pl/akcesoria-do-kart-pamieci/8230-modul-czytnika-kart-microsd-5904422311278.html - 5zł
-
-15. Płytka stykowa 400 otworów \
-https://botland.com.pl/plytki-stykowe/19942-plytka-stykowa-justpi-400-otworow-5904422328627.html - 7zł
-
-16. Koczyk na baterie z wtykiem JST-PH
-https://botland.com.pl/koszyki-na-baterie/9498-koszyk-na-baterie-2xaa-z-wtykiem-jst-ph-254mm-5904422313487.html#product_tab_description - 4zł
-Wtyk zostanie wyszarpany z chirurgiczną prezycją.
-
-17. Karta SD 16GB
-https://botland.com.pl/karty-pamieci-microsd-sd/6947-goodram-all-in-one-karta-pamieci-microsd-16gb-klasa-10-adapter-czytnik-otg-5908267930267.html - 40zł
-
-~700zł
+W specyfikacji handlowej modułu czytnika kart microSD często pojawia się zakres zasilania 4,5–5,5 V (z uwagi na wbudowany stabilizator LDO 3.3 V obniżający napięcie 5 V do poziomu natywnego karty SD). W zbudowanym prototypie czytnik microSD podłączony jest bezpośrednio do **przełączanej szyny 3.3 V**. Moduł z kartą GoodRAM 16 GB Class 10 FAT32 działa w pełni stabilnie przy zasilaniu 3.3 V, a poziomy logiczne magistrali SPI odpowiadają bezpośrednio poziomom logicznym ESP32-C6 (3.3 V), co eliminuje konieczność stosowania translatorów poziomów napięć.

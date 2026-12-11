@@ -1,0 +1,13 @@
+default_profile: esp32c6
+profiles:
+  esp32c6:
+    fqbn: esp32:esp32:dfrobot_firebeetle2_esp32c6
+    platforms:
+      - platform: esp32:esp32 (3.0.7)
+    libraries:
+      - Adafruit BME280 Library (2.2.4)
+      - Adafruit Unified Sensor (1.1.14)
+      - Adafruit BusIO (1.16.1)
+      - RTClib (2.1.4)
+      - PMS Library (1.1.0)
+      - TinyGPSPlus (1.0.3)

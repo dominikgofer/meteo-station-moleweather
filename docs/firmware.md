@@ -4,114 +4,134 @@ title: Firmware
 permalink: /firmware/
 ---
 
-Firmware to szkic Arduino w [`code/main/`](https://github.com/dominikgofer/meteo-station-moleweather/tree/main/code/main) dla płytki FireBeetle 2 ESP32-C6.
+Oprogramowanie układowe stacji MoleWeather to szkic Arduino znajdujący się w katalogu [`code/main/`](https://github.com/dominikgofer/meteo-station-moleweather/tree/main/code/main), przeznaczony dla mikrokontrolera DFRobot FireBeetle 2 ESP32-C6 (architektura RISC-V).
+
+## Struktura kodu źródłowego
 
 | Plik | Odpowiedzialność |
 |---|---|
-| `main.ino` | Start, cykl pomiarowy, tryb Wi-Fi, deep sleep, ochrona baterii |
-| `config.h` | Wszystkie stałe: piny, czasy, progi baterii, parametry kalibracji, dane punktu dostępowego |
-| `sensors.cpp/.h` | Obsługa BME280, DS3231, PMS7003, GPS, czujników gazów i baterii |
-| `sd_logger.cpp/.h` | Zapis i odczyt `/dane.csv` na karcie SD |
-| `web_server.cpp/.h`, `web_ui.h` | Punkt dostępowy, API HTTP i strona panelu osadzona w pamięci programu |
-| `logger.cpp/.h` | Bufor logów (32 linie po 160 znaków) udostępniany przez `/api/logs` |
-| `types.h` | Struktura `Reading` i lista metryk |
+| `main.ino` | Główna pętla startowa `setup()`/`loop()`, sekwencjonowanie cyklu pomiarowego, tryb Wi-Fi AP, głębokie uśpienie (*deep sleep*), ochrona podnapięciowa baterii |
+| `config.h` | Wszystkie stałe konfiguracyjne: przypisania pinów GPIO, czasy rozgrzewania i uśpienia, progi baterii, współczynniki czujników gazowych, parametry Wi-Fi AP |
+| `sensors.cpp/.h` | Obsługa BME280, RTC DS3231, PMS7003, modułu GPS, przeliczanie napięć z ADC dla O₃, NO₂ i baterii |
+| `sd_logger.cpp/.h` | Inicjalizacja magistrali SPI, formatowanie nagłówków, zapis i odczyt rekordów `/dane.csv` na karcie microSD |
+| `web_server.cpp/.h` | Konfiguracja punktu dostępowego Wi-Fi, obsługa endpointów REST API HTTP (`/api/data`, `/api/logs`, `/api/settings`, `/api/csv`, `/api/clear`, `/api/poweroff`) |
+| `web_ui.h` | Kompletna strona panelu użytkownika HTML/CSS/JavaScript osadzona w pamięci Flash (`PROGMEM`), wykresy SVG, statystyki, konsola logów |
+| `logger.cpp/.h` | Kołowy bufor logów diagnostycznych w pamięci RAM (32 linie po 160 znaków) udostępniany przez `/api/logs` |
+| `types.h` | Definicja struktury `Reading` oraz wyliczenia metryk pomiarowych |
 
-Biblioteki: Adafruit BME280 (z Adafruit Unified Sensor), RTClib, PMS, TinyGPSPlus oraz moduły rdzenia Arduino-ESP32 (`WiFi`, `WebServer`, `SD`, `SPI`, `Preferences`).
+---
 
-## Start (`setup()`)
+## Środowisko i powtarzalna kompilacja
 
-1. Zwolnienie blokad pinów po deep sleep i ustawienie pinów sterujących: obie szyny wyłączone, podświetlenie wyłączone, przycisk z pull-upem.
-2. Jeśli to zimny start (brak przyczyny wybudzenia), zerowane są liczniki w pamięci RTC i losowany jest nowy identyfikator uruchomienia (`bootId`).
-3. **Sprawdzenie baterii.** Jeśli jest krytycznie niska, stacja od razu przechodzi w uśpienie bez timera ([ochrona ogniwa](#ochrona-ogniwa)).
-4. Wczytanie interwałów z pamięci nieulotnej (`Preferences`, przestrzeń `meteo`): `sleepSec` (domyślnie 900 s) i `wifiMs` (domyślnie 5000 ms).
-5. Wybór trybu:
-   - wybudzenie przyciskiem albo przycisk wciśnięty przy starcie → **tryb Wi-Fi**;
-   - `sleepSec == 0` (stacja „wyłączona” z panelu) → natychmiast z powrotem deep sleep;
-   - w pozostałych przypadkach (zimny start lub timer) → **cykl pomiarowy**.
+Aby uzyskać w pełni odtwarzaną kompilację firmware:
 
-Stan zachowywany w pamięci RTC między cyklami: licznik uruchomień, numer sekwencyjny pomiaru, `bootId`, flaga „długie czekanie na GPS” i flaga blokady baterii.
+### 1. Wymagane narzędzia
+- **Arduino IDE** (wersja 2.3.0 lub nowsza) lub **Arduino CLI** (wersja 1.0.0+)
+- **Pakiet płytki:** `esp32 by Espressif Systems` (sprawdzona i zalecana wersja: **3.0.7** lub 2.0.17)
 
-## Cykl pomiarowy
+### 2. Ustawienia płytki w menu Narzędzia (Tools)
+- **Płytka (Board):** `DFRobot FireBeetle 2 ESP32-C6` (lub `ESP32C6 Dev Module`)
+- **USB CDC On Boot:** `Enabled`
+- **Flash Size:** `4MB (32Mb)`
+- **Partition Scheme:** `Default 4MB with spiffs` (lub `Minimal SPIFFS`)
+- **CPU Frequency:** `160MHz`
+- **Upload Speed:** `921600` (lub `460800` przy niestabilnym kablu USB)
 
-| Krok | Co się dzieje | Czas |
-|---|---|---|
-| 1 | Włączenie 3.3 V i **natychmiastowy odczyt BME280**, zanim grzałki gazów podniosą temperaturę wewnątrz obudowy | ~250 ms stabilizacji |
-| 2 | Włączenie 5 V i rozgrzewanie PMS7003 oraz MQ131; w tym czasie ramki PMS i GPS są na bieżąco odbierane | `WARMUP_5V_MS` = 30 s |
-| 3 | Odczyt PM, O₃ i NO₂, po czym **od razu wyłączenie szyny 5 V** | chwilę |
-| 4 | Tylko po wyjściu z trybu Wi-Fi: jeśli nie ma fixa GPS, czekanie na niego do `GPS_FIRST_FIX_TIMEOUT_MS` (60 s liczone od początku cyklu) albo do uzyskania fixa | do 60 s |
-| 5 | Odczyt GPS, zapis wiersza na SD, wyłączenie obu szyn, deep sleep | – |
+### 3. Wymagane biblioteki zewnętrzne
+| Biblioteka | Autor / Repozytorium | Wersja | Uwagi / Zależności |
+|---|---|:---:|---|
+| **Adafruit BME280 Library** | Adafruit | 2.2.4 | Wymaga zależności: **Adafruit Unified Sensor** (1.1.14) oraz **Adafruit BusIO** (1.16.1) |
+| **RTClib** | Adafruit | 2.1.4 | Obsługa układu DS3231 przez magistralę I²C |
+| **PMS Library** | Fu-Hsi Kung ([fu-hsi/PMS](https://github.com/fu-hsi/PMS)) | 1.1.0 | Parsowanie ramek UART czujnika pyłu Plantower |
+| **TinyGPSPlus** | Mikal Hart ([mikalhart/TinyGPSPlus](https://github.com/mikalhart/TinyGPSPlus)) | 1.0.3 | Parsowanie zdań NMEA z odbiornika GPS |
+| **Rdzeń ESP32** | Espressif Systems | wbudowane | `WiFi`, `WebServer`, `SD`, `SPI`, `Preferences`, `driver/gpio.h`, `driver/rtc_io.h` |
 
-Interwał między cyklami to `sleepSec` (domyślnie `SLEEP_INTERVAL_MIN` = 15 min). W trakcie czekania (kroki 2 i 4) co 10 ms sprawdzany jest przycisk, a co 1 s bateria.
-
-Odczyt PM jest brany z ostatniej ramki odebranej od PMS7003; jeśli żadna nie dotarła w czasie rozgrzewania, PM zostaje puste.
-
-## Tryb Wi-Fi
-
-Wejście: wybudzenie przyciskiem z deep sleep, przycisk trzymany przy starcie albo przycisk wciśnięty co najmniej 40 ms w trakcie trwającego cyklu pomiarowego (cykl zostaje wtedy przerwany).
-
-1. Szyna 5 V zostaje wyłączona, 3.3 V włączona.
-2. Z karty SD wczytywane jest do 120 ostatnich wierszy (`HISTORY_SIZE`) do bufora w RAM i na tej podstawie ustalany jest numer sekwencyjny.
-3. Startuje punkt dostępowy (SSID `ognistyzuczek`, kanał 6, maks. 4 klientów, adres `192.168.4.1`, WPA2; hasło jest w `config.h`) i serwer HTTP na porcie 80.
-4. Podświetlenie przycisku zostaje włączone.
-5. W pętli `loop()`: obsługa HTTP, odbiór GPS, sprawdzanie baterii co 5 s oraz **pomiar na żywo co `wifiMs` (domyślnie 5 s)**. Każdy taki pomiar trafia też do pliku CSV na SD.
-
-Pomiar na żywo obejmuje BME280, NO₂ i GPS. PM i O₃ są puste, bo ich szyna 5 V jest wyłączona.
-
-Wyjście: ponowne wciśnięcie przycisku (z odbiciem 40 ms) albo przycisk „Wyłącz stację” w panelu. Po wyjściu przyciskiem ustawiana jest flaga, dzięki której pierwszy pomiar timerowy poczeka dłużej na fix GPS.
-
-`wifiMs` jest odczytywany z pamięci nieulotnej, ale panel i API **nie mają** sposobu, żeby go zmienić; w praktyce obowiązuje wartość domyślna 5000 ms.
-
-## Ochrona ogniwa {#ochrona-ogniwa}
-
-| Stała | Wartość | Znaczenie |
-|---|---|---|
-| `BATTERY_CRITICAL_V` | 3,25 V | Poniżej lub równo → blokada |
-| `BATTERY_RECOVER_V` | 3,45 V | Dopiero od tego napięcia blokada jest zdejmowana (histereza) |
-| `BATTERY_PRESENT_MIN_V` | 0,50 V | Poniżej uznajemy, że ogniwa nie ma (zasilanie z USB), i niczego nie blokujemy |
-
-W blokadzie stacja wyłącza obie szyny i punkt dostępowy, wyłącza **wszystkie** źródła wybudzenia i zostawia tylko przycisk. Timer nie budzi stacji. Po naciśnięciu przycisku `setup()` ponownie mierzy napięcie i jeśli nadal jest poniżej 3,45 V, stacja natychmiast zasypia.
-
-Napięcie jest sprawdzane przy starcie, co 1 s w trakcie cyklu i co 5 s w trybie Wi-Fi.
-
-## Przeliczanie czujników gazowych {#gas-sensors}
-
-Oba czujniki (MQ131 dla O₃, SEN0574 dla NO₂) mają wyjście analogowe. Firmware uśrednia 20 odczytów ADC (12 bitów, tłumienie 11 dB, `analogReadMilliVolts`), przelicza napięcie na pinie na napięcie czujnika (O₃ ma dzielnik 1:1, więc ×2) i oblicza stosunek Rs/R0:
-
+### 4. Profil Arduino CLI (`sketch.yaml`)
+W katalogu `code/main/` znajduje się gotowy plik konfiguracyjny `sketch.yaml`:
+```yaml
+default_profile: esp32c6
+profiles:
+  esp32c6:
+    fqbn: esp32:esp32:dfrobot_firebeetle2_esp32c6
+    platforms:
+      - platform: esp32:esp32 (3.0.7)
+    libraries:
+      - Adafruit BME280 Library (2.2.4)
+      - Adafruit Unified Sensor (1.1.14)
+      - Adafruit BusIO (1.16.1)
+      - RTClib (2.1.4)
+      - PMS Library (1.1.0)
+      - TinyGPSPlus (1.0.3)
 ```
-Rs/R0 = V0 · (Vcc − Vs) / (Vs · (Vcc − V0))
-ppm   = ppm_przy_2xR0 · (Rs/R0 − 1) ^ wykładnik
+Kompilacja i wgranie przez CLI:
+```bash
+arduino-cli compile --profile esp32c6 code/main
+arduino-cli upload -p /dev/ttyACM0 --profile esp32c6 code/main
 ```
 
-gdzie `V0` to napięcie czujnika w czystym powietrzu. Wynik jest ograniczany do zakresu czujnika, a dla `Rs/R0 ≤ 1,02` (strefa martwa szumu ADC) wynosi 0.
+---
 
-| Parametr | O₃ (MQ131-H) | NO₂ (SEN0574) |
-|---|---|---|
-| Zasilanie `Vcc` | 5,0 V | 3,3 V |
-| Dzielnik przed ADC | ×2 | ×1 |
-| `V0` w czystym powietrzu | 1,31 V | 2,55 V |
-| ppm przy Rs/R0 = 2 | 200 | 3 |
-| Wykładnik krzywej | 1,50 | 1,30 |
-| Zakres (ograniczenie wyniku) | 1000 ppm | 10 ppm |
+## Procedura pierwszego uruchomienia (Krok po kroku)
 
-Co to oznacza dla interpretacji wyników:
+1. **Przygotowanie karty microSD:** Sformatuj kartę pamięci (np. GoodRAM 16 GB Class 10) w systemie plików **FAT32** z domyślnym rozmiarem klastra. Umieść kartę w gnieździe czytnika.
+2. **Bateria RTC:** Upewnij się, że w koszyku modułu DS3231 znajduje się sprawna bateria podtrzymująca (CR2032 lub ML1220/LIR2032).
+3. **Ustawienie czasu zegara RTC:**
+   - Otwórz plik `code/main/config.h` i zmień tymczasowo flagę:
+     ```cpp
+     inline constexpr bool FORCE_RTC_SYNC = true;
+     ```
+   - Skompiluj i wgraj program do płytki. Po uruchomieniu zegar DS3231 zostanie zsynchronizowany z czasem systemowym komputera w momencie kompilacji.
+   - Przestaw flagę z powrotem na `FORCE_RTC_SYNC = false` i wgraj szkic ponownie, aby nie nadpisywać czasu przy kolejnych restartach.
+4. **Wgrywanie i tryb bootloadera:**
+   - Podłącz płytkę kablem USB-C do komputera. Wybierz odpowiedni port szeregowy.
+   - Jeśli programator zgłosi błąd połączenia (*Failed to connect to ESP32-C6*): wciśnij i przytrzymaj przycisk **BOOT** na płytce, wciśnij krótko przycisk **RST**, po czym zwolnij **BOOT**. Płytka przejdzie w tryb programowania ROM bootloadera.
+5. **Testowanie na zasilaniu USB vs pakiet bateryjny:**
+   - *Start na samym kablu USB:* Napięcie baterii na GPIO 0 wynosi < 0,50 V. Firmware automatycznie wykrywa brak akumulatora i pomija procedurę blokady podnapięciowej. Pamiętaj: przetwornica 5 V i czujniki PMS7003/MQ131 nie zadziałają bez podłączonego pakietu akumulatorów na wejściu klucza.
+   - *Start z pakietem 1S2P Li-ion:* Po włączeniu zasilania stacja wykonuje pełny cykl pomiarowy (włączenie 3.3V $\rightarrow$ natychmiastowy odczyt BME280 $\rightarrow$ włączenie 5V $\rightarrow$ 30 s rozgrzewania PMS/O₃/NO₂/GPS $\rightarrow$ zapis rekordu do `/dane.csv` $\rightarrow$ odcięcie szyn $\rightarrow$ przejście w deep sleep na 15 min).
+6. **Wybudzenie ze stanu wyłączenia (`sleepSec = 0`):**
+   - Jeśli stacja została wyłączona z poziomu panelu (ustawiony interwał 0 s), timer uśpienia nie jest aktywny.
+   - Aby przywrócić pracę: wciśnij fizyczny przycisk na obudowie $\rightarrow$ stacja uruchomi punkt dostępowy Wi-Fi $\rightarrow$ połącz się z siecią `ognistyzuczek` $\rightarrow$ w panelu pod `http://192.168.4.1` ustaw interwał (np. 15 minut) i kliknij „Zapisz”.
 
-- Wartości `V0` w `config.h` są oznaczone w komentarzu jako do wpisania po pomiarze w czystym powietrzu. Zmiana `V0` bezpośrednio przesuwa wyniki.
-- Krzywa to uproszczone przybliżenie dwoma punktami z not katalogowych (Rs/R0 = 1 → 0 ppm, Rs/R0 = 2 → wartość z tabeli), a nie kalibracja względem wzorca.
-- Wersja MQ131 użyta w kodzie jest opisana jako „High Concentration: 10–1000 ppm”. Ozon w powietrzu zewnętrznym występuje w ułamkach ppm, więc te odczyty należy traktować jako wskaźnik trendu, a nie pomiar stężenia.
-- Nie ma kompensacji temperatury ani wilgotności.
+---
 
-## Konfiguracja w `config.h`
+## Szkice testowe i diagnostyka
 
-| Stała | Wartość domyślna | Efekt |
-|---|---|---|
-| `SLEEP_INTERVAL_MIN` | 15 | Domyślny odstęp między pomiarami; nadpisywany wartością zapisaną z panelu |
-| `WARMUP_5V_MS` | 30000 | Czas rozgrzewania PMS7003 i MQ131 |
-| `GPS_FIRST_FIX_TIMEOUT_MS` | 60000 | Maks. czekanie na fix po wyjściu z trybu Wi-Fi |
-| `WIFI_SAMPLE_INTERVAL_MS` | 5000 | Odstęp pomiarów na żywo w trybie Wi-Fi |
-| `HISTORY_SIZE` | 120 | Liczba pomiarów w buforze RAM dla panelu |
-| `FORCE_RTC_SYNC` | `false` | `true` ustawia RTC na czas kompilacji przy każdym starcie |
-| `DEBUG_ENABLED` | `true` | Włącza bufor logów i endpoint `/api/logs` |
-| `DEBUG_USB` | `false` | Logi na porcie szeregowym USB (wyłączone) |
-| `USE_MOCK_DATA` | `false` | Flaga pokazywana w JSON; nie zmienia zachowania czujników |
+W katalogu `code/` znajdują się samodzielne szkice testowe pojedynczych modułów. Należy pamiętać o różnicach w przypisaniach pinów względem finalnego firmware:
 
-Jeśli DS3231 straci zasilanie (`lostPower()`), jest ustawiany na czas kompilacji szkicu, czyli na lokalny czas komputera, na którym zbudowano firmware.
+* **Czytnik SD (`code/SD_Test.ino`):** Wczesny szkic testowy używał pinów SPI 19/20. W gotowej stacji czytnik podłączony jest pod **CS: 18, MOSI: 22, MISO: 23, SCK: 21**.
+* **Moduł GPS (`code/PmodGPS.ino`):** Wczesny szkic używał `Serial1` na pinach 4/5. W finalnym firmware GPS obsługiwany jest przez **`Serial0` na pinach RX: 17, TX: 16**, aby zwolnić port `Serial1` dla czujnika pyłu PMS7003 (piny 5/4).
+* **System logowania:**
+  - Funkcja `debugPrint()` zapisuje komunikaty do kołowego bufora RAM (32 wpisy), który można przeglądać w panelu WWW lub przez endpoint `/api/logs`. Bufor RAM jest czyszczony po każdym cyklu deep sleep.
+  - Włączenie flagi `DEBUG_USB = true` w `config.h` powoduje równoległe przesyłanie logów przez wbudowany port szeregowy USB CDC (przydatne podczas pracy diagnostycznej na biurku).
+
+---
+
+## Przeliczanie czujników gazowych i stabilizacja
+
+### 1. Procedura wyznaczania napięcia bazowego $V_0$
+Wartości $V_0$ określają napięcie czujnika w czystym powietrzu atmosferycznym:
+* **$V_0 = 1,31\text{ V}$ dla O₃ (MQ131-H):** Zmierzone po wygrzaniu czujnika w czystym powietrzu otoczenia przy zasilaniu 5.0 V (napięcie sensora po uwzględnieniu dzielnika 1:1, czyli $2 \times V_{\text{pin}}$).
+* **$V_0 = 2,55\text{ V}$ dla NO₂ (SEN0574):** Zmierzone po ustabilizowaniu grzałki MEMS w czystym powietrzu przy zasilaniu 3.3 V.
+
+### 2. Wygrzewanie wstępne (*burn-in*) vs stabilizacja cykliczna
+* **Wygrzewanie wstępne nowego sensora:** Zgodnie z dokumentacją Winsen, czujnik MQ131 wymaga ponad 48 godzin ciągłego wygrzewania grzałki przed pierwszym użyciem pomiarowym. Czujnik DFRobot SEN0574 wymaga min. 5 minut wstępnej stabilizacji.
+* **Stabilizacja w cyklu uśpienia:** W standardowym cyklu stacja załącza szynę 5 V na **30 sekund** (`WARMUP_5V_MS = 30000`). W tym czasie grzałka osiąga stabilną temperaturę pracy, a wentylator PMS7003 uzyskuje stabilny, laminarny przepływ powietrza w komorze laserowej (zgodnie z zaleceniem Plantower $\ge 30\text{ s}$).
+
+### 3. Krzywe czułości i interpretacja jednostki `ppm`
+Firmware wylicza rezystancję sensora i przybliża stężenie gazu wzorami:
+$$\frac{R_s}{R_0} = \frac{V_0 \cdot (V_{cc} - V_s)}{V_s \cdot (V_{cc} - V_0)}$$
+$$\text{ppm} = \text{ppm}_{\text{przy } 2\times R_0} \cdot \left(\frac{R_s}{R_0} - 1\right)^{\text{wykładnik}}$$
+
+* **Ozon (MQ131-H):** Przyjęto $R_s/R_0 = 2$ przy 200 ppm oraz wykładnik 1.50 na podstawie charakterystyki czujnika wysokich stężeń (10–1000 ppm). W czystym powietrzu zewnętrznym odczyty służą jako wskaźnik trendu jakościowego.
+* **Dwutlenek azotu (SEN0574 / GM-102B):** Przyjęto $R_s/R_0 = 2$ przy 3 ppm oraz wykładnik 1.30 (zakres 0.1–10 ppm).
+* **Strefa martwa:** Dla $R_s/R_0 \le 1,02$ firmware zwraca wartość 0.00 ppm, eliminując szum kwantyzacji przetwornika ADC.
+
+---
+
+## Ochrona ogniwa akumulatora {#ochrona-ogniwa}
+
+| Parametr w `config.h` | Wartość | Znaczenie i reakcja systemu |
+|---|:---:|---|
+| `BATTERY_CRITICAL_V` | **3,25 V** | Napięcie krytycznego rozładowania. Przy $\le 3,25\text{ V}$ stacja natychmiast odcina obie szyny zasilania, wyłącza Wi-Fi i przechodzi w uśpienie bez timera. |
+| `BATTERY_RECOVER_V` | **3,45 V** | Próg histerezy powrotu. Dopiero po naładowaniu pakietu powyżej 3,45 V i wciśnięciu przycisku blokada zostaje zdjęta. |
+| `BATTERY_PRESENT_MIN_V` | **0,50 V** | Próg detekcji obecności baterii. Poniżej 0,50 V firmware przyjmuje zasilanie z USB bez ogniwa i nie aktywuje blokady. |
