@@ -4,7 +4,7 @@ title: Sprzęt
 permalink: /hardware/
 ---
 
-Dokumentacja techniczna wykonanego prototypu stacji MoleWeather. Schemat w katalogu `schematics/` odnosi się do wczesnej fazy koncepcyjnej (ESP32-C6-DevKitC, PMS5003, BH1750, DS18B20) i **nie odpowiada** zrealizowanemu urządzeniu. Poniższy opis oraz strona [Schemat połączeń]({{ '/wiring/' | relative_url }}) przedstawiają fizycznie zbudowany i przetestowany układ.
+Dokumentacja techniczna wykonanego prototypu stacji MoleWeather. Poniższy opis oraz strona [Schemat połączeń]({{ '/wiring/' | relative_url }}) przedstawiają fizycznie zbudowany i przetestowany układ.
 
 ## Moduły prototypu
 

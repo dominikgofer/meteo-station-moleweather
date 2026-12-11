@@ -53,4 +53,3 @@ Szczegółowy opis implementacji: [Firmware]({{ '/firmware/' | relative_url }}).
 | [`code/main/`](https://github.com/dominikgofer/meteo-station-moleweather/tree/main/code/main) | Kompletny firmware stacji (szkic Arduino dla DFRobot FireBeetle 2 ESP32-C6) wraz z profilem `sketch.yaml`. |
 | [`code/*.ino`](https://github.com/dominikgofer/meteo-station-moleweather/tree/main/code) | Samodzielne szkice testowe pojedynczych modułów (BME280, RTC, PMS7003, GPS, SD, Wi-Fi). |
 | [`docs/`](https://github.com/dominikgofer/meteo-station-moleweather/tree/main/docs) | Kompletna dokumentacja techniczna, zestawienie materiałowe (BOM), protokoły spotkań i wyniki testów. |
-| [`schematics/`](https://github.com/dominikgofer/meteo-station-moleweather/tree/main/schematics) | Wczesny projekt schematu w tscircuit (archiwalny). Aktualny schemat opisano na podstronie [Schemat połączeń]({{ '/wiring/' | relative_url }}). |

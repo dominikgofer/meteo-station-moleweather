@@ -4,7 +4,7 @@ title: Schemat połączeń
 permalink: /wiring/
 ---
 
-Dokumentacja połączeń elektrycznych, szyn zasilania oraz przypisania sygnałów w zbudowanym egzemplarzu stacji MoleWeather. Starszy schemat z katalogu `schematics/` (ESP32-C6-DevKitC, PMS5003, BH1750, DS18B20) odnosi się do wczesnej koncepcji i **nie odpowiada** obecnemu układowi.
+Dokumentacja połączeń elektrycznych, szyn zasilania oraz przypisania sygnałów w zbudowanym egzemplarzu stacji MoleWeather.
 
 ## Sygnały i magistrale komunikacyjne
 
