@@ -38,6 +38,7 @@ Aby uzyskać w pełni odtwarzaną kompilację firmware:
 - **Upload Speed:** `921600` (lub `460800` przy niestabilnym kablu USB)
 
 ### 3. Wymagane biblioteki zewnętrzne
+
 | Biblioteka | Autor / Repozytorium | Wersja | Uwagi / Zależności |
 |---|---|:---:|---|
 | **Adafruit BME280 Library** | Adafruit | 2.2.4 | Wymaga zależności: **Adafruit Unified Sensor** (1.1.14) oraz **Adafruit BusIO** (1.16.1) |
